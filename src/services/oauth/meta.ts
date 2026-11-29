@@ -68,10 +68,23 @@ async function jsonRequest<T>(path: string, init: RequestInit = {}, session?: De
     throw new MetaHttpError(0, 'Sem resposta do serviço de autorização. Verifique sua internet e tente novamente.');
   }
   if (!response.ok) {
+    let serverCode = '';
+    let serverMessage = '';
+    try {
+      const body = await response.clone().json() as { error?: string; message?: string };
+      serverCode = body.error || '';
+      serverMessage = body.message || '';
+    } catch { /* A resposta pode não ser JSON. */ }
+    if (response.status === 404 && path.startsWith('/oauth/instagram/')) {
+      throw new MetaHttpError(404, 'O serviço da Cloudflare ainda não recebeu a atualização do login direto do Instagram. É necessário atualizar o Worker antes de conectar.');
+    }
     if (response.status === 410) throw new MetaHttpError(410, 'A autorização demorou demais. Volte ao XFLUX e tente novamente.');
     if (response.status === 401) throw new MetaHttpError(401, 'A instalação não foi reconhecida. Tente conectar novamente.');
-    if (response.status === 503) throw new MetaHttpError(503, 'O serviço de autorização da Meta ainda não foi configurado. Avise o responsável pelo XFLUX.');
-    throw new MetaHttpError(response.status, 'Não foi possível concluir a conexão com a Meta. Tente novamente.');
+    if (response.status === 503 && serverCode === 'instagram_not_configured') {
+      throw new MetaHttpError(503, 'O login direto do Instagram ainda não foi configurado no Worker da Cloudflare. Faltam as variáveis do Instagram App ID e Redirect URI.');
+    }
+    if (response.status === 503) throw new MetaHttpError(503, 'O serviço de autorização ainda não está configurado. Confira as variáveis do Worker da Cloudflare.');
+    throw new MetaHttpError(response.status, serverMessage || serverCode || `Falha no serviço de autorização (HTTP ${response.status}).`);
   }
   return response.json() as Promise<T>;
 }
