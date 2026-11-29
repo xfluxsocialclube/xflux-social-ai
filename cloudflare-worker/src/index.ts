@@ -6,6 +6,9 @@ interface Env {
   META_REDIRECT_URI: string;
   TOKEN_ENCRYPTION_KEY: string;
   META_GRAPH_VERSION?: string;
+  INSTAGRAM_APP_ID?: string;
+  INSTAGRAM_APP_SECRET?: string;
+  INSTAGRAM_REDIRECT_URI?: string;
 }
 
 const json = (data: unknown, status = 200) =>
@@ -98,7 +101,7 @@ export default {
           service: "xflux-meta-auth",
           message: "XFLUX Social AI - serviço de autorização Meta ativo",
           health: "/health",
-          endpoints: ["/health", "/device/register", "/oauth/meta/start", "/oauth/meta/callback", "/oauth/meta/result", "/oauth/meta/status"],
+          endpoints: ["/health", "/device/register", "/oauth/meta/start", "/oauth/meta/callback", "/oauth/meta/result", "/oauth/instagram/start", "/oauth/instagram/callback", "/oauth/instagram/result", "/oauth/meta/status"],
         }));
       }
 
@@ -112,6 +115,30 @@ export default {
         await env.DB.prepare("INSERT INTO devices (device_id, secret_hash, created_at) VALUES (?, ?, ?)")
           .bind(deviceId, await sha256(deviceSecret), Math.floor(Date.now() / 1000)).run();
         return cors(json({ deviceId, deviceSecret }));
+      }
+
+      if (url.pathname === "/oauth/instagram/start" && request.method === "POST") {
+        const deviceId = await authenticate(request, env);
+        if (!deviceId) return cors(json({ error: "unauthorized" }, 401));
+        const appId = (env.INSTAGRAM_APP_ID || "").trim();
+        const redirectUri = (env.INSTAGRAM_REDIRECT_URI || "").trim();
+        if (!/^\\d{8,20}$/.test(appId) || !redirectUri.startsWith("https://")) {
+          return cors(json({ error: "instagram_not_configured" }, 503));
+        }
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS instagram_oauth_states (
+          state TEXT PRIMARY KEY, device_id TEXT NOT NULL, expires_at INTEGER NOT NULL
+        )`).run();
+        const state = b64(crypto.getRandomValues(new Uint8Array(32)));
+        const now = Math.floor(Date.now() / 1000);
+        await env.DB.prepare("INSERT INTO instagram_oauth_states (state, device_id, expires_at) VALUES (?, ?, ?)")
+          .bind(state, deviceId, now + 600).run();
+        const auth = new URL("https://www.instagram.com/oauth/authorize");
+        auth.searchParams.set("client_id", appId);
+        auth.searchParams.set("redirect_uri", redirectUri);
+        auth.searchParams.set("response_type", "code");
+        auth.searchParams.set("scope", "instagram_business_basic,instagram_business_content_publish");
+        auth.searchParams.set("state", state);
+        return cors(json({ authorizationUrl: auth.toString() }));
       }
 
       if (url.pathname === "/oauth/meta/start" && request.method === "POST") {
@@ -141,6 +168,59 @@ export default {
         auth.searchParams.set("response_type", "code");
         auth.searchParams.set("state", state);
         return cors(json({ authorizationUrl: auth.toString() }));
+      }
+
+      if (url.pathname === "/oauth/instagram/callback" && request.method === "GET") {
+        const code = url.searchParams.get("code");
+        const state = url.searchParams.get("state");
+        const providerError = url.searchParams.get("error_description") || url.searchParams.get("error");
+        if (!state) return callbackPage("Resposta incompleta", "Não recebemos o identificador desta solicitação.", 400);
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS instagram_oauth_states (
+          state TEXT PRIMARY KEY, device_id TEXT NOT NULL, expires_at INTEGER NOT NULL
+        )`).run();
+        const now = Math.floor(Date.now() / 1000);
+        const saved = await env.DB.prepare("SELECT device_id, expires_at FROM instagram_oauth_states WHERE state = ?")
+          .bind(state).first<{device_id:string;expires_at:number}>();
+        await env.DB.prepare("DELETE FROM instagram_oauth_states WHERE state = ?").bind(state).run();
+        if (!saved || saved.expires_at < now) return callbackPage("Solicitação expirada", "Volte ao XFLUX e inicie a conexão do Instagram novamente.", 400);
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS instagram_oauth_results (
+          device_id TEXT PRIMARY KEY, encrypted_token TEXT NOT NULL, token_expires_at INTEGER, delivery_expires_at INTEGER NOT NULL
+        )`).run();
+        const saveError = async (error: string) => {
+          await env.DB.prepare("INSERT OR REPLACE INTO instagram_oauth_results (device_id, encrypted_token, token_expires_at, delivery_expires_at) VALUES (?, ?, NULL, ?)")
+            .bind(saved.device_id, `error:${error}`, now + 600).run();
+        };
+        if (providerError) { await saveError("authorization_cancelled"); return callbackPage("Autorização não concluída", "Volte ao XFLUX para tentar novamente.", 400); }
+        if (!code) { await saveError("incomplete_response"); return callbackPage("Resposta incompleta", "Não recebemos o código do Instagram.", 400); }
+        const appId = (env.INSTAGRAM_APP_ID || "").trim();
+        const appSecret = (env.INSTAGRAM_APP_SECRET || "").trim();
+        const redirectUri = (env.INSTAGRAM_REDIRECT_URI || "").trim();
+        const form = new FormData();
+        form.set("client_id", appId);
+        form.set("client_secret", appSecret);
+        form.set("grant_type", "authorization_code");
+        form.set("redirect_uri", redirectUri);
+        form.set("code", code);
+        const exchange = await fetch("https://api.instagram.com/oauth/access_token", { method: "POST", body: form });
+        const shortData = await exchange.json() as {access_token?:string;user_id?:number|string;error_type?:string;error_message?:string};
+        if (!exchange.ok || !shortData.access_token) {
+          await saveError("token_exchange_failed");
+          return callbackPage("O Instagram não confirmou a autorização", "Confira a configuração Instagram Login no painel Meta e tente novamente.", 502);
+        }
+        const longUrl = new URL("https://graph.instagram.com/access_token");
+        longUrl.searchParams.set("grant_type", "ig_exchange_token");
+        longUrl.searchParams.set("client_secret", appSecret);
+        longUrl.searchParams.set("access_token", shortData.access_token);
+        const longResponse = await fetch(longUrl.toString());
+        const longData = await longResponse.json() as {access_token?:string;expires_in?:number};
+        if (!longResponse.ok || !longData.access_token) {
+          await saveError("long_token_exchange_failed");
+          return callbackPage("Não foi possível concluir a conexão", "O Instagram não confirmou a credencial de longa duração. Volte ao XFLUX.", 502);
+        }
+        const encrypted = await encryptToken(longData.access_token, env);
+        await env.DB.prepare("INSERT OR REPLACE INTO instagram_oauth_results (device_id, encrypted_token, token_expires_at, delivery_expires_at) VALUES (?, ?, ?, ?)")
+          .bind(saved.device_id, encrypted, longData.expires_in ? now + longData.expires_in : null, now + 600).run();
+        return callbackPage("Instagram autorizado", "Volte ao XFLUX. A credencial será transferida para o cofre seguro deste computador.");
       }
 
       if (url.pathname === "/oauth/meta/callback" && request.method === "GET") {
@@ -188,6 +268,25 @@ export default {
           .bind(saved.device_id, encrypted, tokenData.token_type || "bearer",
             tokenData.expires_in ? now + tokenData.expires_in : null, now + 600).run();
         return callbackPage("Autorização concluída", "Volte ao XFLUX. O aplicativo está finalizando a conexão e guardará a credencial no cofre seguro deste computador.");
+      }
+
+      if (url.pathname === "/oauth/instagram/result" && request.method === "GET") {
+        const deviceId = await authenticate(request, env);
+        if (!deviceId) return cors(json({ error: "unauthorized" }, 401));
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS instagram_oauth_results (
+          device_id TEXT PRIMARY KEY, encrypted_token TEXT NOT NULL, token_expires_at INTEGER, delivery_expires_at INTEGER NOT NULL
+        )`).run();
+        const row = await env.DB.prepare("SELECT encrypted_token, token_expires_at, delivery_expires_at FROM instagram_oauth_results WHERE device_id = ?")
+          .bind(deviceId).first<{encrypted_token:string;token_expires_at:number|null;delivery_expires_at:number}>();
+        if (!row) return cors(json({ pending: true }));
+        const consumed = await env.DB.prepare("DELETE FROM instagram_oauth_results WHERE device_id = ? AND encrypted_token = ?")
+          .bind(deviceId, row.encrypted_token).run();
+        if (consumed.meta.changes !== 1) return cors(json({ pending: true }));
+        const now = Math.floor(Date.now() / 1000);
+        if (row.delivery_expires_at < now) return cors(json({ pending: false, error: "delivery_expired" }, 410));
+        if (row.encrypted_token.startsWith("error:")) return cors(json({ pending: false, error: row.encrypted_token.slice(6) }));
+        const accessToken = await decryptToken(row.encrypted_token, env);
+        return cors(json({ pending: false, accessToken, tokenType: "bearer", expiresAt: row.token_expires_at }));
       }
 
       if (url.pathname === "/oauth/meta/result" && request.method === "GET") {
