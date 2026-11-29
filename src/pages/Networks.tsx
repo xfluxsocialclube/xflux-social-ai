@@ -186,7 +186,21 @@ export function Networks() {
           {metaState !== 'none' && <button className="btn ghost small" disabled={metaBusy} onClick={() => void disconnectMeta()}>Desconectar Meta</button>}
         </div>
       </div>
-      <div className="card" style={{ alignItems: 'stretch', textAlign: 'left' }}>\n        <strong>Instagram profissional — login direto</strong>\n        <small className="muted">Conexão oficial do Instagram, sem exigir Página do Facebook. A credencial fica no cofre seguro deste computador.</small>\n        {instagramMessage && <Notice>{instagramMessage}</Notice>}\n        {instagramError && <Notice tone="warn">{instagramError}</Notice>}\n        <div className="toolbar">\n          <button className="btn small" disabled={instagramBusy} onClick={() => void connectInstagram()}>{instagramBusy ? 'Aguardando Instagram...' : instagramState === 'saved' ? 'Reconectar Instagram' : 'Conectar Instagram'}</button>\n          {instagramUrl && <button className="btn ghost small" onClick={() => void copyInstagramLink()}>Copiar link</button>}\n          {instagramState !== 'none' && <button className="btn ghost small" disabled={instagramBusy} onClick={() => void disconnectInstagram()}>Desconectar Instagram</button>}\n        </div>\n        {instagramProfile && <><span className="pill ok">Conectada — @{instagramProfile.username || 'perfil profissional'}</span><small className="muted">ID do Instagram: {instagramProfile.id}</small></>}\n        {instagramState === 'saved' && !instagramProfile && !instagramError && <span className="pill">Autorização salva — verificando perfil</span>}\n        {instagramState === 'expired' && <span className="pill warn">Autorização expirada</span>}\n      </div>\n      {metaState === 'saved' && <div className="card" style={{ alignItems: 'stretch', textAlign: 'left' }}>
+      <div className="card" style={{ alignItems: 'stretch', textAlign: 'left' }}>
+        <strong>Instagram profissional — login direto</strong>
+        <small className="muted">Conexão oficial do Instagram, sem exigir Página do Facebook. A credencial fica no cofre seguro deste computador.</small>
+        {instagramMessage && <Notice>{instagramMessage}</Notice>}
+        {instagramError && <Notice tone="warn">{instagramError}</Notice>}
+        <div className="toolbar">
+          <button className="btn small" disabled={instagramBusy} onClick={() => void connectInstagram()}>{instagramBusy ? 'Aguardando Instagram...' : instagramState === 'saved' ? 'Reconectar Instagram' : 'Conectar Instagram'}</button>
+          {instagramUrl && <button className="btn ghost small" onClick={() => void copyInstagramLink()}>Copiar link</button>}
+          {instagramState !== 'none' && <button className="btn ghost small" disabled={instagramBusy} onClick={() => void disconnectInstagram()}>Desconectar Instagram</button>}
+        </div>
+        {instagramProfile && <><span className="pill ok">Conectada — @{instagramProfile.username || 'perfil profissional'}</span><small className="muted">ID do Instagram: {instagramProfile.id}</small></>}
+        {instagramState === 'saved' && !instagramProfile && !instagramError && <span className="pill">Autorização salva — verificando perfil</span>}
+        {instagramState === 'expired' && <span className="pill warn">Autorização expirada</span>}
+      </div>
+      {metaState === 'saved' && <div className="card" style={{ alignItems: 'stretch', textAlign: 'left' }}>
         <strong>Identificação das contas</strong>
         <small className="muted">Consulta oficial usando a autorização já salva no cofre do Windows. Nenhum token é exibido ou enviado para armazenamento externo pelo XFLUX.</small>
         <div className="toolbar">
