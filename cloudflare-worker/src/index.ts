@@ -167,7 +167,6 @@ export default {
         const tokenUrl = new URL(`https://graph.facebook.com/${env.META_GRAPH_VERSION || "v27.0"}/oauth/access_token`);
         tokenUrl.searchParams.set("client_id", (env.META_APP_ID || "").trim());
         tokenUrl.searchParams.set("client_secret", (env.META_APP_SECRET || "").trim());
-        tokenUrl.searchParams.set("redirect_uri", (env.META_REDIRECT_URI || "").trim());
         tokenUrl.searchParams.set("code", code);
         const tokenResponse = await fetch(tokenUrl.toString(), { method: "GET" });
         const tokenData = await tokenResponse.json() as {access_token?:string;token_type?:string;expires_in?:number;error?:{message?:string}};
