@@ -120,6 +120,82 @@ export async function disconnectMetaAuthorization(): Promise<void> {
   await deleteOAuthCredential(META_PROVIDER);
 }
 
+
+export interface MetaPermission {
+  permission: string;
+  status: string;
+}
+
+export interface MetaPageAccount {
+  id: string;
+  name: string;
+  tasks: string[];
+  instagram: { id: string; username: string } | null;
+}
+
+export interface MetaAccountDiscovery {
+  pages: MetaPageAccount[];
+  permissions: MetaPermission[];
+  missingPermissions: string[];
+  checkedAt: number;
+}
+
+interface GraphErrorResponse {
+  error?: { message?: string; type?: string; code?: number; error_subcode?: number };
+}
+
+async function metaGraphGet<T>(path: string, accessToken: string): Promise<T> {
+  const url = new URL(`https://graph.facebook.com/v27.0/${path}`);
+  url.searchParams.set('access_token', accessToken);
+  const response = await fetch(url.toString(), { method: 'GET', cache: 'no-store' });
+  const data = await response.json() as T & GraphErrorResponse;
+  if (!response.ok || data.error) {
+    const message = data.error?.message || `A Meta respondeu com HTTP ${response.status}.`;
+    throw new Error(`Não foi possível consultar as contas da Meta: ${message}`);
+  }
+  return data;
+}
+
+/** Consulta páginas e perfis profissionais usando a credencial já salva no cofre do Windows. */
+export async function discoverMetaAccounts(): Promise<MetaAccountDiscovery> {
+  if (!isTauri()) throw new Error('A identificação das contas está disponível no aplicativo instalado para Windows.');
+  const raw = await readOAuthCredential(META_PROVIDER);
+  if (!raw) throw new Error('A autorização Meta não está salva neste computador. Conecte a Meta primeiro.');
+
+  let token: MetaToken;
+  try { token = JSON.parse(raw) as MetaToken; }
+  catch { throw new Error('A credencial Meta salva está inválida.'); }
+  if (!token.accessToken) throw new Error('A credencial Meta não contém um token válido.');
+  if (token.expiresAt && token.expiresAt * 1000 <= Date.now()) {
+    throw new Error('A autorização Meta expirou. Será necessário renovar a conexão.');
+  }
+
+  const [pageResponse, permissionResponse] = await Promise.all([
+    metaGraphGet<{ data?: Array<{ id: string; name: string; tasks?: string[]; instagram_business_account?: { id: string; username?: string } }> }>(
+      'me/accounts?fields=id,name,tasks,instagram_business_account{id,username}&limit=100',
+      token.accessToken,
+    ),
+    metaGraphGet<{ data?: Array<{ permission: string; status: string }> }>('me/permissions', token.accessToken),
+  ]);
+
+  const permissions = permissionResponse.data ?? [];
+  const granted = new Set(permissions.filter((p) => p.status === 'granted').map((p) => p.permission));
+  const required = ['pages_show_list', 'pages_read_engagement', 'instagram_basic', 'instagram_content_publish'];
+  return {
+    pages: (pageResponse.data ?? []).map((page) => ({
+      id: page.id,
+      name: page.name,
+      tasks: page.tasks ?? [],
+      instagram: page.instagram_business_account
+        ? { id: page.instagram_business_account.id, username: page.instagram_business_account.username || '' }
+        : null,
+    })),
+    permissions,
+    missingPermissions: required.filter((permission) => !granted.has(permission)),
+    checkedAt: Math.floor(Date.now() / 1000),
+  };
+}
+
 export interface ConnectOptions {
   /** Permite cancelar a conexão (botão Cancelar ou saída da tela). */
   signal?: AbortSignal;
