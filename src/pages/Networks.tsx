@@ -14,12 +14,6 @@ import {
   type MetaAuthorizationState,
   discoverMetaAccounts,
   type MetaAccountDiscovery,
-  connectInstagramLoginAuthorization,
-  getInstagramAuthorizationState,
-  discoverInstagramProfile,
-  disconnectInstagramAuthorization,
-  type InstagramAuthorizationState,
-  type InstagramProfile,
 } from '../services/oauth/meta';
 
 export function Networks() {
@@ -36,12 +30,6 @@ export function Networks() {
   const [accountsBusy, setAccountsBusy] = useState(false);
   const [metaDiscoveryAttempted, setMetaDiscoveryAttempted] = useState(false);
   const metaAbort = useRef<AbortController | null>(null);
-  const [instagramState, setInstagramState] = useState<InstagramAuthorizationState>('none');
-  const [instagramProfile, setInstagramProfile] = useState<InstagramProfile | null>(null);
-  const [instagramBusy, setInstagramBusy] = useState(false);
-  const [instagramMessage, setInstagramMessage] = useState<string | null>(null);
-  const [instagramError, setInstagramError] = useState<string | null>(null);
-  const [instagramUrl, setInstagramUrl] = useState<string | null>(null);
 
   const refreshMeta = useCallback(async () => {
     try {
@@ -55,15 +43,6 @@ export function Networks() {
   }, []);
 
   useEffect(() => { void refreshMeta(); }, [refreshMeta]);
-  const refreshInstagram = useCallback(async () => {
-    const state = await getInstagramAuthorizationState();
-    setInstagramState(state);
-    if (state === 'saved') {
-      try { setInstagramProfile(await discoverInstagramProfile()); setInstagramError(null); }
-      catch (error) { setInstagramProfile(null); setInstagramError(error instanceof Error ? error.message : 'Não foi possível identificar o Instagram.'); }
-    } else setInstagramProfile(null);
-  }, []);
-  useEffect(() => { void refreshInstagram(); }, [refreshInstagram]);
   // Sair da tela cancela a espera da autorização, para o botão nunca ficar preso.
   useEffect(() => () => { metaAbort.current?.abort(); }, []);
 
@@ -80,7 +59,9 @@ export function Networks() {
     try {
       await connectMetaAuthorization(setMetaMessage, { signal: ctrl.signal, onAuthorizationUrl: setMetaUrl });
       await refreshMeta();
-      setMetaMessage('Autorização Meta salva no cofre seguro do Windows. A identificação das contas e as permissões ainda serão verificadas.');
+      setMetaAccounts(null);
+      setMetaDiscoveryAttempted(false);
+      setMetaMessage('Autorização Meta salva no cofre seguro do Windows. O XFLUX vai verificar as contas do Instagram compartilhadas e as Páginas disponíveis.');
     } catch (error) {
       if (error instanceof MetaCancelled) {
         setMetaMessage('Conexão cancelada. Você pode tentar de novo.');
@@ -94,30 +75,6 @@ export function Networks() {
   };
 
   const cancelMeta = () => metaAbort.current?.abort();
-
-  const connectInstagram = async () => {
-    if (instagramBusy) return;
-    setInstagramBusy(true); setInstagramError(null); setInstagramMessage('Preparando conexão direta...'); setInstagramUrl(null);
-    try {
-      await connectInstagramLoginAuthorization(setInstagramMessage, { onAuthorizationUrl: setInstagramUrl });
-      await refreshInstagram();
-      setInstagramMessage('Login do Instagram concluído. O perfil foi consultado pela API oficial.');
-    } catch (error) {
-      setInstagramError(error instanceof Error ? error.message : 'Não foi possível conectar o Instagram.');
-      setInstagramMessage(null);
-    } finally { setInstagramBusy(false); setInstagramUrl(null); }
-  };
-  const copyInstagramLink = async () => {
-    if (!instagramUrl) return;
-    try { await navigator.clipboard.writeText(instagramUrl); setInstagramMessage('Link copiado. Cole no navegador para concluir o login.'); }
-    catch { setInstagramError('Não foi possível copiar o link.'); }
-  };
-  const disconnectInstagram = async () => {
-    setInstagramBusy(true); setInstagramError(null);
-    try { await disconnectInstagramAuthorization(); setInstagramState('none'); setInstagramProfile(null); setInstagramMessage('A conexão direta do Instagram foi removida deste computador.'); }
-    catch (error) { setInstagramError(error instanceof Error ? error.message : 'Não foi possível desconectar.'); }
-    finally { setInstagramBusy(false); }
-  };
 
   const copyMetaLink = async () => {
     if (!metaUrl) return;
@@ -136,9 +93,9 @@ export function Networks() {
     try {
       const result = await discoverMetaAccounts();
       setMetaAccounts(result);
-      setMetaMessage(result.pages.length
-        ? 'A Meta retornou as páginas que esta conta pode administrar.'
-        : 'Nenhuma Página do Facebook foi encontrada nesta autorização. Isso é esperado quando o perfil não administra uma Página e não impede a conexão direta do Instagram.');
+      setMetaMessage(result.instagramAccounts.length
+        ? 'A Meta confirmou as contas profissionais do Instagram compartilhadas com o XFLUX.'
+        : 'A Meta não retornou uma conta profissional do Instagram. No Login Unificado, é necessário selecionar o portfólio empresarial e compartilhar a conta do Instagram durante a autorização.');
     } catch (error) {
       setMetaError(error instanceof Error ? error.message : 'Não foi possível identificar as contas da Meta.');
     } finally { setAccountsBusy(false); }
@@ -167,19 +124,19 @@ export function Networks() {
     <div className="stack">
       <h2 style={{ margin: 0 }}>{t('pub.int.title')}</h2>
       <Notice>O XFLUX funciona no dispositivo do cliente. Vídeos, legendas, calendário, fila e histórico permanecem no armazenamento escolhido pelo próprio cliente. O serviço seguro é usado somente para concluir a autorização da rede social.</Notice>
-      <Notice>A autorização existente do Facebook foi preservada. O Instagram profissional usa agora um login direto e independente, sem exigir Página do Facebook. A identificação do perfil e a publicação real são etapas separadas.</Notice>
+      <Notice>Facebook e Instagram usam o Login Unificado oficial da Meta. Você pode entrar com Instagram ou Facebook e compartilhar sua conta profissional do Instagram sem precisar de uma Página do Facebook. A autorização existente só é substituída depois que uma nova conexão termina com sucesso.</Notice>
       {metaMessage && <Notice>{metaMessage}</Notice>}
       {metaError && <Notice tone="warn">{metaError}</Notice>}
       {metaStateError && <Notice tone="warn">Não foi possível verificar o estado da autorização no cofre do Windows: {metaStateError} A credencial não foi apagada por esta consulta.</Notice>}
-      {metaState === 'saved' && <Notice>A autorização do Facebook está salva no cofre seguro do Windows. Ela permanece independente do novo login direto do Instagram.</Notice>}
+      {metaState === 'saved' && <Notice>A autorização Meta está salva no cofre seguro do Windows. O perfil do Instagram só será marcado como conectado depois que a Meta retornar o ID e o nome de usuário da conta compartilhada.</Notice>}
       {metaState === 'expired' && <Notice tone="warn">A autorização Meta salva neste computador expirou. Faça a conexão novamente.</Notice>}
 
       <div className="card" style={{ alignItems: 'stretch', textAlign: 'left' }}>
-        <strong>Facebook — autorização Meta existente</strong>
-        <small className="muted">Mantém a autorização que já estava funcionando. Não é necessário refazê-la para conectar o Instagram.</small>
+        <strong>Meta — Login Unificado</strong>
+        <small className="muted">Uma única autorização oficial permite escolher Instagram ou Facebook. A conexão do Instagram não exige Página do Facebook.</small>
         <div className="toolbar">
           <button className="btn small" disabled={metaBusy} onClick={() => void connectMeta()}>
-            {metaBusy ? 'Aguardando autorização...' : metaState === 'saved' ? 'Refazer autorização Meta' : 'Conectar Facebook + Instagram'}
+            {metaBusy ? 'Aguardando autorização...' : metaState === 'saved' ? 'Conectar / atualizar contas' : 'Conectar Facebook e Instagram'}
           </button>
           {metaBusy && <button className="btn ghost small" onClick={cancelMeta}>Cancelar</button>}
           {metaBusy && metaUrl && <button className="btn ghost small" onClick={() => void copyMetaLink()}>Copiar link de autorização</button>}
@@ -187,18 +144,18 @@ export function Networks() {
         </div>
       </div>
       <div className="card" style={{ alignItems: 'stretch', textAlign: 'left' }}>
-        <strong>Instagram profissional — login direto</strong>
-        <small className="muted">Conexão oficial do Instagram, sem exigir Página do Facebook. A credencial fica no cofre seguro deste computador.</small>
-        {instagramMessage && <Notice>{instagramMessage}</Notice>}
-        {instagramError && <Notice tone="warn">{instagramError}</Notice>}
+        <strong>Instagram profissional — Login Unificado</strong>
+        <small className="muted">Use este botão para abrir a autorização oficial da Meta. Na janela, escolha entrar com Instagram ou Facebook, selecione o portfólio empresarial e marque a conta profissional do Instagram para compartilhar com o XFLUX. Não é necessária uma Página do Facebook.</small>
         <div className="toolbar">
-          <button className="btn small" disabled={instagramBusy} onClick={() => void connectInstagram()}>{instagramBusy ? 'Aguardando Instagram...' : instagramState === 'saved' ? 'Reconectar Instagram' : 'Conectar Instagram'}</button>
-          {instagramUrl && <button className="btn ghost small" onClick={() => void copyInstagramLink()}>Copiar link</button>}
-          {instagramState !== 'none' && <button className="btn ghost small" disabled={instagramBusy} onClick={() => void disconnectInstagram()}>Desconectar Instagram</button>}
+          <button className="btn small" disabled={metaBusy} onClick={() => void connectMeta()}>
+            {metaBusy ? 'Aguardando Meta...' : (metaAccounts?.instagramAccounts.length ?? 0) > 0 ? 'Atualizar conexão do Instagram' : 'Conectar Instagram'}
+          </button>
         </div>
-        {instagramProfile && <><span className="pill ok">Conectada — @{instagramProfile.username || 'perfil profissional'}</span><small className="muted">ID do Instagram: {instagramProfile.id}</small></>}
-        {instagramState === 'saved' && !instagramProfile && !instagramError && <span className="pill">Autorização salva — verificando perfil</span>}
-        {instagramState === 'expired' && <span className="pill warn">Autorização expirada</span>}
+        {metaAccounts?.instagramAccounts.map((account) => <div key={account.id}>
+          <span className="pill ok">Instagram conectado — @{account.username || 'perfil profissional'}</span>
+          <small className="muted">ID do Instagram: {account.id}</small>
+        </div>)}
+        {metaState === 'saved' && metaAccounts && metaAccounts.instagramAccounts.length === 0 && <span className="pill warn">Autorização salva — nenhuma conta do Instagram compartilhada foi encontrada</span>}
       </div>
       {metaState === 'saved' && <div className="card" style={{ alignItems: 'stretch', textAlign: 'left' }}>
         <strong>Identificação das contas</strong>
@@ -209,6 +166,13 @@ export function Networks() {
           </button>
         </div>
         {metaAccounts && <>
+          <strong>Contas profissionais do Instagram ({metaAccounts.instagramAccounts.length})</strong>
+          {metaAccounts.instagramAccounts.length === 0
+            ? <small className="muted">Nenhuma conta foi compartilhada. Faça uma nova autorização e selecione o Instagram profissional na etapa de ativos da Meta.</small>
+            : metaAccounts.instagramAccounts.map((account) => <div className="card" key={account.id} style={{ alignItems: 'stretch', textAlign: 'left' }}>
+                <strong>@{account.username || 'perfil profissional'}</strong>
+                <small className="muted">Instagram ID: {account.id}</small>
+              </div>)}
           <strong>Páginas do Facebook ({metaAccounts.pages.length})</strong>
           {metaAccounts.pages.length === 0
             ? <small className="muted">Nenhuma página foi retornada. Verifique se seu perfil administra uma Página e se a permissão pages_show_list foi concedida.</small>
@@ -220,11 +184,6 @@ export function Networks() {
                   ? <><strong>Instagram: @{page.instagram.username || 'perfil profissional'}</strong><small className="muted">Instagram ID: {page.instagram.id}</small></>
                   : <small className="muted">Nenhuma conta profissional do Instagram vinculada foi retornada para esta Página.</small>}
               </div>)}
-          <strong>Permissões Meta</strong>
-          <small className="muted">{metaAccounts.permissions.filter((p) => p.status === 'granted').length} permissões concedidas.</small>
-          {metaAccounts.missingPermissions.length > 0
-            ? <small className="muted">Ainda não concedidas: {metaAccounts.missingPermissions.join(', ')}. A publicação no Instagram exige as permissões correspondentes.</small>
-            : <small className="muted">As permissões verificadas para leitura e publicação estão concedidas.</small>}
           <small className="muted">Última consulta: {new Date(metaAccounts.checkedAt * 1000).toLocaleString(locale)}</small>
         </>}
       </div>}
@@ -232,12 +191,12 @@ export function Networks() {
         {ADAPTERS.map((n) => {
           const facts = getFacts(n.id);
           const route = planRoute(n.id);
-          const usesMeta = n.id === 'facebook';
+          const usesMeta = n.id === 'facebook' || n.id === 'instagram';
           return (
             <div className="card net" key={n.id} style={{ alignItems: 'stretch', textAlign: 'left' }}>
               <div className="row"><div className="net-dot" style={{ background: n.color }}>{n.name[0]}</div><strong>{n.priority}. {n.name}</strong></div>
               <div className="row">
-                {usesMeta && ((n.id === 'facebook' && (metaAccounts?.pages.length ?? 0) > 0) || (n.id === 'instagram' && (metaAccounts?.pages.some((page) => Boolean(page.instagram)) ?? false)))
+                {usesMeta && ((n.id === 'facebook' && (metaAccounts?.pages.length ?? 0) > 0) || (n.id === 'instagram' && (metaAccounts?.instagramAccounts.length ?? 0) > 0))
                   ? <span className="pill ok">Conectada — conta identificada pela Meta</span>
                   : usesMeta && metaState === 'saved' && (accountsBusy || !metaDiscoveryAttempted)
                     ? <span className="pill">Verificando conta na Meta...</span>
@@ -261,7 +220,8 @@ export function Networks() {
               <div className="toolbar">
                 <button className="btn ghost small" onClick={() => setOpen(open === n.id ? null : n.id)}>{open === n.id ? t('pub.hide') : t('pub.details')}</button>
               </div>
-              {usesMeta && <small className="muted">A conexão do Facebook por este fluxo depende de uma Página administrada pelo perfil. O Instagram possui conexão direta separada acima.</small>}
+              {n.id === 'instagram' && <small className="muted">A conexão usa o Login Unificado da Meta e não exige Página do Facebook. A publicação automática ainda é uma etapa separada.</small>}
+              {n.id === 'facebook' && <small className="muted">A identificação de uma Página do Facebook é independente da conta profissional do Instagram.</small>}
               <label className="switch-row"><input type="checkbox" checked={chosen.includes(n.id)} onChange={() => toggle(n.id)} /><span>{t('net.usePlan')}</span></label>
               {open === n.id && facts && <div className="stack" style={{ gap: '.4rem' }}>
                 <strong>{t('pub.route.missing')}</strong>
