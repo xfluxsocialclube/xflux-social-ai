@@ -138,7 +138,7 @@ export function Networks() {
       setMetaAccounts(result);
       setMetaMessage(result.pages.length
         ? 'A Meta retornou as páginas que esta conta pode administrar.'
-        : 'A Meta respondeu, mas não encontrou páginas acessíveis nesta autorização.');
+        : 'Nenhuma Página do Facebook foi encontrada nesta autorização. Isso é esperado quando o perfil não administra uma Página e não impede a conexão direta do Instagram.');
     } catch (error) {
       setMetaError(error instanceof Error ? error.message : 'Não foi possível identificar as contas da Meta.');
     } finally { setAccountsBusy(false); }
@@ -167,16 +167,16 @@ export function Networks() {
     <div className="stack">
       <h2 style={{ margin: 0 }}>{t('pub.int.title')}</h2>
       <Notice>O XFLUX funciona no dispositivo do cliente. Vídeos, legendas, calendário, fila e histórico permanecem no armazenamento escolhido pelo próprio cliente. O serviço seguro é usado somente para concluir a autorização da rede social.</Notice>
-      <Notice>O login oficial da Meta e o armazenamento seguro da credencial já estão disponíveis. A identificação das páginas e perfis, a validação das permissões e a publicação real são etapas separadas. Nenhuma publicação será simulada.</Notice>
+      <Notice>A autorização existente do Facebook foi preservada. O Instagram profissional usa agora um login direto e independente, sem exigir Página do Facebook. A identificação do perfil e a publicação real são etapas separadas.</Notice>
       {metaMessage && <Notice>{metaMessage}</Notice>}
       {metaError && <Notice tone="warn">{metaError}</Notice>}
       {metaStateError && <Notice tone="warn">Não foi possível verificar o estado da autorização no cofre do Windows: {metaStateError} A credencial não foi apagada por esta consulta.</Notice>}
-      {metaState === 'saved' && <Notice>A autorização Meta está salva no cofre seguro do Windows. Instagram e Facebook ainda não serão apresentados como contas verificadas até consultarmos os dados oficiais da Meta.</Notice>}
+      {metaState === 'saved' && <Notice>A autorização do Facebook está salva no cofre seguro do Windows. Ela permanece independente do novo login direto do Instagram.</Notice>}
       {metaState === 'expired' && <Notice tone="warn">A autorização Meta salva neste computador expirou. Faça a conexão novamente.</Notice>}
 
       <div className="card" style={{ alignItems: 'stretch', textAlign: 'left' }}>
-        <strong>Conta Meta — Facebook + Instagram</strong>
-        <small className="muted">Uma única autorização oficial para disponibilizar os ativos do Facebook e do Instagram que sua conta tiver permissão para acessar.</small>
+        <strong>Facebook — autorização Meta existente</strong>
+        <small className="muted">Mantém a autorização que já estava funcionando. Não é necessário refazê-la para conectar o Instagram.</small>
         <div className="toolbar">
           <button className="btn small" disabled={metaBusy} onClick={() => void connectMeta()}>
             {metaBusy ? 'Aguardando autorização...' : metaState === 'saved' ? 'Refazer autorização Meta' : 'Conectar Facebook + Instagram'}
