@@ -12,6 +12,8 @@ import {
   getMetaAuthorizationState,
   MetaCancelled,
   type MetaAuthorizationState,
+  discoverMetaAccounts,
+  type MetaAccountDiscovery,
 } from '../services/oauth/meta';
 
 export function Networks() {
@@ -19,15 +21,25 @@ export function Networks() {
   const [chosen, setChosen] = useState<string[]>(() => getPlanNetworks());
   const [open, setOpen] = useState<string | null>(null);
   const [metaState, setMetaState] = useState<MetaAuthorizationState>('none');
+  const [metaStateError, setMetaStateError] = useState<string | null>(null);
   const [metaBusy, setMetaBusy] = useState(false);
   const [metaMessage, setMetaMessage] = useState<string | null>(null);
   const [metaError, setMetaError] = useState<string | null>(null);
   const [metaUrl, setMetaUrl] = useState<string | null>(null);
+  const [metaAccounts, setMetaAccounts] = useState<MetaAccountDiscovery | null>(null);
+  const [accountsBusy, setAccountsBusy] = useState(false);
+  const [metaDiscoveryAttempted, setMetaDiscoveryAttempted] = useState(false);
   const metaAbort = useRef<AbortController | null>(null);
 
   const refreshMeta = useCallback(async () => {
-    try { setMetaState(await getMetaAuthorizationState()); }
-    catch { setMetaState('none'); }
+    try {
+      setMetaState(await getMetaAuthorizationState());
+      setMetaStateError(null);
+    } catch (error) {
+      // Não transformar falha ao acessar o cofre do Windows em falsa indicação de desconexão.
+      setMetaState('none');
+      setMetaStateError(error instanceof Error ? error.message : 'Não foi possível consultar o cofre seguro do Windows.');
+    }
   }, []);
 
   useEffect(() => { void refreshMeta(); }, [refreshMeta]);
@@ -72,6 +84,29 @@ export function Networks() {
     }
   };
 
+  const identifyMetaAccounts = async () => {
+    if (accountsBusy) return;
+    setMetaDiscoveryAttempted(true);
+    setAccountsBusy(true); setMetaError(null);
+    try {
+      const result = await discoverMetaAccounts();
+      setMetaAccounts(result);
+      setMetaMessage(result.pages.length
+        ? 'A Meta retornou as páginas que esta conta pode administrar.'
+        : 'A Meta respondeu, mas não encontrou páginas acessíveis nesta autorização.');
+    } catch (error) {
+      setMetaError(error instanceof Error ? error.message : 'Não foi possível identificar as contas da Meta.');
+    } finally { setAccountsBusy(false); }
+  };
+
+  // A identificação deve acontecer automaticamente após localizar a credencial salva.
+  // A tentativa é controlada para não repetir em loop quando a Meta retornar um erro.
+  useEffect(() => {
+    if (metaState === 'saved' && !metaDiscoveryAttempted && !accountsBusy) {
+      void identifyMetaAccounts();
+    }
+  }, [metaState, metaDiscoveryAttempted, accountsBusy]);
+
   const disconnectMeta = async () => {
     setMetaBusy(true); setMetaError(null);
     try {
@@ -87,9 +122,10 @@ export function Networks() {
     <div className="stack">
       <h2 style={{ margin: 0 }}>{t('pub.int.title')}</h2>
       <Notice>O XFLUX funciona no dispositivo do cliente. Vídeos, legendas, calendário, fila e histórico permanecem no armazenamento escolhido pelo próprio cliente. O serviço seguro é usado somente para concluir a autorização da rede social.</Notice>
-      <Notice>Primeira etapa da Meta: o login oficial e a transferência segura da credencial estão sendo integrados. Mesmo após autorizar, a identificação da conta, a validação das permissões e a publicação por API ainda precisam ser concluídas. Nenhuma publicação será simulada.</Notice>
+      <Notice>O login oficial da Meta e o armazenamento seguro da credencial já estão disponíveis. A identificação das páginas e perfis, a validação das permissões e a publicação real são etapas separadas. Nenhuma publicação será simulada.</Notice>
       {metaMessage && <Notice>{metaMessage}</Notice>}
       {metaError && <Notice tone="warn">{metaError}</Notice>}
+      {metaStateError && <Notice tone="warn">Não foi possível verificar o estado da autorização no cofre do Windows: {metaStateError} A credencial não foi apagada por esta consulta.</Notice>}
       {metaState === 'saved' && <Notice>A autorização Meta está salva no cofre seguro do Windows. Instagram e Facebook ainda não serão apresentados como contas verificadas até consultarmos os dados oficiais da Meta.</Notice>}
       {metaState === 'expired' && <Notice tone="warn">A autorização Meta salva neste computador expirou. Faça a conexão novamente.</Notice>}
 
@@ -105,6 +141,34 @@ export function Networks() {
           {metaState !== 'none' && <button className="btn ghost small" disabled={metaBusy} onClick={() => void disconnectMeta()}>Desconectar Meta</button>}
         </div>
       </div>
+      {metaState === 'saved' && <div className="card" style={{ alignItems: 'stretch', textAlign: 'left' }}>
+        <strong>Identificação das contas</strong>
+        <small className="muted">Consulta oficial usando a autorização já salva no cofre do Windows. Nenhum token é exibido ou enviado para armazenamento externo pelo XFLUX.</small>
+        <div className="toolbar">
+          <button className="btn small" disabled={accountsBusy} onClick={() => void identifyMetaAccounts()}>
+            {accountsBusy ? 'Consultando Meta...' : metaAccounts ? 'Atualizar contas' : 'Identificar minhas contas'}
+          </button>
+        </div>
+        {metaAccounts && <>
+          <strong>Páginas do Facebook ({metaAccounts.pages.length})</strong>
+          {metaAccounts.pages.length === 0
+            ? <small className="muted">Nenhuma página foi retornada. Verifique se seu perfil administra uma Página e se a permissão pages_show_list foi concedida.</small>
+            : metaAccounts.pages.map((page) => <div className="card" key={page.id} style={{ alignItems: 'stretch', textAlign: 'left' }}>
+                <strong>{page.name}</strong>
+                <small className="muted">Página ID: {page.id}</small>
+                <small className="muted">Permissões na página: {page.tasks.length ? page.tasks.join(', ') : 'Não informadas'}</small>
+                {page.instagram
+                  ? <><strong>Instagram: @{page.instagram.username || 'perfil profissional'}</strong><small className="muted">Instagram ID: {page.instagram.id}</small></>
+                  : <small className="muted">Nenhuma conta profissional do Instagram vinculada foi retornada para esta Página.</small>}
+              </div>)}
+          <strong>Permissões Meta</strong>
+          <small className="muted">{metaAccounts.permissions.filter((p) => p.status === 'granted').length} permissões concedidas.</small>
+          {metaAccounts.missingPermissions.length > 0
+            ? <small className="muted">Ainda não concedidas: {metaAccounts.missingPermissions.join(', ')}. A publicação no Instagram exige as permissões correspondentes.</small>
+            : <small className="muted">As permissões verificadas para leitura e publicação estão concedidas.</small>}
+          <small className="muted">Última consulta: {new Date(metaAccounts.checkedAt * 1000).toLocaleString(locale)}</small>
+        </>}
+      </div>}
       <div className="grid nets">
         {ADAPTERS.map((n) => {
           const facts = getFacts(n.id);
@@ -114,11 +178,19 @@ export function Networks() {
             <div className="card net" key={n.id} style={{ alignItems: 'stretch', textAlign: 'left' }}>
               <div className="row"><div className="net-dot" style={{ background: n.color }}>{n.name[0]}</div><strong>{n.priority}. {n.name}</strong></div>
               <div className="row">
-                {usesMeta && metaState === 'saved'
-                  ? <span className="pill ok">Autorização Meta salva</span>
-                  : usesMeta && metaState === 'expired'
+                {usesMeta && ((n.id === 'facebook' && (metaAccounts?.pages.length ?? 0) > 0) || (n.id === 'instagram' && (metaAccounts?.pages.some((page) => Boolean(page.instagram)) ?? false)))
+                  ? <span className="pill ok">Conectada — conta identificada pela Meta</span>
+                  : usesMeta && metaState === 'saved' && (accountsBusy || !metaDiscoveryAttempted)
+                    ? <span className="pill">Verificando conta na Meta...</span>
+                    : usesMeta && metaState === 'saved' && metaAccounts
+                      ? <span className="pill warn">Conta não identificada</span>
+                      : usesMeta && metaState === 'saved'
+                        ? <span className="pill warn">Autorização salva — aguardando verificação</span>
+                        : usesMeta && metaState === 'expired'
                     ? <span className="pill warn">Autorização expirada</span>
-                    : <span className="pill off">{t('pub.conn.not-connected')}</span>}
+                    : usesMeta && metaStateError
+                      ? <span className="pill warn">Estado da autorização não verificado</span>
+                      : <span className="pill off">{t('pub.conn.not-connected')}</span>}
               </div>
               {facts && <div className="stack" style={{ gap: '.2rem' }}>
                 <small className="muted">{t(`pub.avail.${facts.directPublish}` as TranslationKey)}</small>
