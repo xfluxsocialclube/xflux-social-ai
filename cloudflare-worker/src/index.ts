@@ -89,6 +89,8 @@ export default {
     const now = Math.floor(Date.now() / 1000);
     await env.DB.prepare("DELETE FROM oauth_results WHERE delivery_expires_at < ?").bind(now).run();
     await env.DB.prepare("DELETE FROM oauth_states WHERE expires_at < ?").bind(now).run();
+    await env.DB.prepare("DELETE FROM instagram_oauth_results WHERE delivery_expires_at < ?").bind(now).run();
+    await env.DB.prepare("DELETE FROM instagram_oauth_states WHERE expires_at < ?").bind(now).run();
   },
 
   async fetch(request: Request, env: Env): Promise<Response> {
