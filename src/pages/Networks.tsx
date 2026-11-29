@@ -28,6 +28,7 @@ export function Networks() {
   const [metaUrl, setMetaUrl] = useState<string | null>(null);
   const [metaAccounts, setMetaAccounts] = useState<MetaAccountDiscovery | null>(null);
   const [accountsBusy, setAccountsBusy] = useState(false);
+  const [metaDiscoveryAttempted, setMetaDiscoveryAttempted] = useState(false);
   const metaAbort = useRef<AbortController | null>(null);
 
   const refreshMeta = useCallback(async () => {
@@ -85,6 +86,7 @@ export function Networks() {
 
   const identifyMetaAccounts = async () => {
     if (accountsBusy) return;
+    setMetaDiscoveryAttempted(true);
     setAccountsBusy(true); setMetaError(null);
     try {
       const result = await discoverMetaAccounts();
@@ -96,6 +98,14 @@ export function Networks() {
       setMetaError(error instanceof Error ? error.message : 'Não foi possível identificar as contas da Meta.');
     } finally { setAccountsBusy(false); }
   };
+
+  // A identificação deve acontecer automaticamente após localizar a credencial salva.
+  // A tentativa é controlada para não repetir em loop quando a Meta retornar um erro.
+  useEffect(() => {
+    if (metaState === 'saved' && !metaDiscoveryAttempted && !accountsBusy) {
+      void identifyMetaAccounts();
+    }
+  }, [metaState, metaDiscoveryAttempted, accountsBusy]);
 
   const disconnectMeta = async () => {
     setMetaBusy(true); setMetaError(null);
@@ -168,9 +178,15 @@ export function Networks() {
             <div className="card net" key={n.id} style={{ alignItems: 'stretch', textAlign: 'left' }}>
               <div className="row"><div className="net-dot" style={{ background: n.color }}>{n.name[0]}</div><strong>{n.priority}. {n.name}</strong></div>
               <div className="row">
-                {usesMeta && metaState === 'saved'
-                  ? <span className="pill ok">Autorização Meta salva — conta ainda não verificada</span>
-                  : usesMeta && metaState === 'expired'
+                {usesMeta && ((n.id === 'facebook' && (metaAccounts?.pages.length ?? 0) > 0) || (n.id === 'instagram' && (metaAccounts?.pages.some((page) => Boolean(page.instagram)) ?? false)))
+                  ? <span className="pill ok">Conectada — conta identificada pela Meta</span>
+                  : usesMeta && metaState === 'saved' && (accountsBusy || !metaDiscoveryAttempted)
+                    ? <span className="pill">Verificando conta na Meta...</span>
+                    : usesMeta && metaState === 'saved' && metaAccounts
+                      ? <span className="pill warn">Conta não identificada</span>
+                      : usesMeta && metaState === 'saved'
+                        ? <span className="pill warn">Autorização salva — aguardando verificação</span>
+                        : usesMeta && metaState === 'expired'
                     ? <span className="pill warn">Autorização expirada</span>
                     : usesMeta && metaStateError
                       ? <span className="pill warn">Estado da autorização não verificado</span>
