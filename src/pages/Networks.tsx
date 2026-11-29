@@ -12,6 +12,8 @@ import {
   getMetaAuthorizationState,
   MetaCancelled,
   type MetaAuthorizationState,
+  discoverMetaAccounts,
+  type MetaAccountDiscovery,
 } from '../services/oauth/meta';
 
 export function Networks() {
@@ -23,6 +25,8 @@ export function Networks() {
   const [metaMessage, setMetaMessage] = useState<string | null>(null);
   const [metaError, setMetaError] = useState<string | null>(null);
   const [metaUrl, setMetaUrl] = useState<string | null>(null);
+  const [metaAccounts, setMetaAccounts] = useState<MetaAccountDiscovery | null>(null);
+  const [accountsBusy, setAccountsBusy] = useState(false);
   const metaAbort = useRef<AbortController | null>(null);
 
   const refreshMeta = useCallback(async () => {
@@ -72,6 +76,20 @@ export function Networks() {
     }
   };
 
+  const identifyMetaAccounts = async () => {
+    if (accountsBusy) return;
+    setAccountsBusy(true); setMetaError(null);
+    try {
+      const result = await discoverMetaAccounts();
+      setMetaAccounts(result);
+      setMetaMessage(result.pages.length
+        ? 'A Meta retornou as páginas que esta conta pode administrar.'
+        : 'A Meta respondeu, mas não encontrou páginas acessíveis nesta autorização.');
+    } catch (error) {
+      setMetaError(error instanceof Error ? error.message : 'Não foi possível identificar as contas da Meta.');
+    } finally { setAccountsBusy(false); }
+  };
+
   const disconnectMeta = async () => {
     setMetaBusy(true); setMetaError(null);
     try {
@@ -105,6 +123,34 @@ export function Networks() {
           {metaState !== 'none' && <button className="btn ghost small" disabled={metaBusy} onClick={() => void disconnectMeta()}>Desconectar Meta</button>}
         </div>
       </div>
+      {metaState === 'saved' && <div className="card" style={{ alignItems: 'stretch', textAlign: 'left' }}>
+        <strong>Identificação das contas</strong>
+        <small className="muted">Consulta oficial usando a autorização já salva no cofre do Windows. Nenhum token é exibido ou enviado para armazenamento externo pelo XFLUX.</small>
+        <div className="toolbar">
+          <button className="btn small" disabled={accountsBusy} onClick={() => void identifyMetaAccounts()}>
+            {accountsBusy ? 'Consultando Meta...' : metaAccounts ? 'Atualizar contas' : 'Identificar minhas contas'}
+          </button>
+        </div>
+        {metaAccounts && <>
+          <strong>Páginas do Facebook ({metaAccounts.pages.length})</strong>
+          {metaAccounts.pages.length === 0
+            ? <small className="muted">Nenhuma página foi retornada. Verifique se seu perfil administra uma Página e se a permissão pages_show_list foi concedida.</small>
+            : metaAccounts.pages.map((page) => <div className="card" key={page.id} style={{ alignItems: 'stretch', textAlign: 'left' }}>
+                <strong>{page.name}</strong>
+                <small className="muted">Página ID: {page.id}</small>
+                <small className="muted">Permissões na página: {page.tasks.length ? page.tasks.join(', ') : 'Não informadas'}</small>
+                {page.instagram
+                  ? <><strong>Instagram: @{page.instagram.username || 'perfil profissional'}</strong><small className="muted">Instagram ID: {page.instagram.id}</small></>
+                  : <small className="muted">Nenhuma conta profissional do Instagram vinculada foi retornada para esta Página.</small>}
+              </div>)}
+          <strong>Permissões Meta</strong>
+          <small className="muted">{metaAccounts.permissions.filter((p) => p.status === 'granted').length} permissões concedidas.</small>
+          {metaAccounts.missingPermissions.length > 0
+            ? <small className="muted">Ainda não concedidas: {metaAccounts.missingPermissions.join(', ')}. A publicação no Instagram exige as permissões correspondentes.</small>
+            : <small className="muted">As permissões verificadas para leitura e publicação estão concedidas.</small>}
+          <small className="muted">Última consulta: {new Date(metaAccounts.checkedAt * 1000).toLocaleString(locale)}</small>
+        </>}
+      </div>}
       <div className="grid nets">
         {ADAPTERS.map((n) => {
           const facts = getFacts(n.id);
