@@ -87,6 +87,8 @@ export default {
       delivery_expires_at INTEGER NOT NULL
     )`).run();
     const now = Math.floor(Date.now() / 1000);
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS instagram_oauth_results (device_id TEXT PRIMARY KEY, encrypted_token TEXT NOT NULL, token_expires_at INTEGER, delivery_expires_at INTEGER NOT NULL)`).run();
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS instagram_oauth_states (state TEXT PRIMARY KEY, device_id TEXT NOT NULL, expires_at INTEGER NOT NULL)`).run();
     await env.DB.prepare("DELETE FROM oauth_results WHERE delivery_expires_at < ?").bind(now).run();
     await env.DB.prepare("DELETE FROM oauth_states WHERE expires_at < ?").bind(now).run();
     await env.DB.prepare("DELETE FROM instagram_oauth_results WHERE delivery_expires_at < ?").bind(now).run();
