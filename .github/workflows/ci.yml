@@ -89,3 +89,19 @@ jobs:
       - name: Testar contrato e bloqueios de segurança
         working-directory: backend
         run: python -m pytest -q
+  worker-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare-worker
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar dependências do Worker
+        run: npm install --no-audit --no-fund
+      - name: Validar compilação do Cloudflare Worker
+        run: npx wrangler deploy --dry-run
