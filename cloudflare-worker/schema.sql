@@ -33,3 +33,20 @@ CREATE TABLE IF NOT EXISTS oauth_results (
   delivery_expires_at INTEGER NOT NULL,
   FOREIGN KEY (device_id) REFERENCES devices(device_id) ON DELETE CASCADE
 );
+
+ 
+-- Fluxo independente de Instagram Login, sem dependência de Página do Facebook.
+CREATE TABLE IF NOT EXISTS instagram_oauth_states (
+  state TEXT PRIMARY KEY,
+  device_id TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  FOREIGN KEY (device_id) REFERENCES devices(device_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS instagram_oauth_results (
+  device_id TEXT PRIMARY KEY,
+  encrypted_token TEXT NOT NULL,
+  token_expires_at INTEGER,
+  delivery_expires_at INTEGER NOT NULL,
+  FOREIGN KEY (device_id) REFERENCES devices(device_id) ON DELETE CASCADE
+);
