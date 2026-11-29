@@ -175,14 +175,11 @@ export function Networks() {
               </div>)}
           <strong>Páginas do Facebook ({metaAccounts.pages.length})</strong>
           {metaAccounts.pages.length === 0
-            ? <small className="muted">Nenhuma página foi retornada. Verifique se seu perfil administra uma Página e se a permissão pages_show_list foi concedida.</small>
+            ? <small className="muted">Nenhuma Página foi retornada. Isso não impede a conexão do Instagram pelo Login Unificado, que não exige Página do Facebook.</small>
             : metaAccounts.pages.map((page) => <div className="card" key={page.id} style={{ alignItems: 'stretch', textAlign: 'left' }}>
                 <strong>{page.name}</strong>
                 <small className="muted">Página ID: {page.id}</small>
                 <small className="muted">Permissões na página: {page.tasks.length ? page.tasks.join(', ') : 'Não informadas'}</small>
-                {page.instagram
-                  ? <><strong>Instagram: @{page.instagram.username || 'perfil profissional'}</strong><small className="muted">Instagram ID: {page.instagram.id}</small></>
-                  : <small className="muted">Nenhuma conta profissional do Instagram vinculada foi retornada para esta Página.</small>}
               </div>)}
           <small className="muted">Última consulta: {new Date(metaAccounts.checkedAt * 1000).toLocaleString(locale)}</small>
         </>}
