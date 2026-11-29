@@ -138,7 +138,6 @@ export interface MetaPageAccount {
   id: string;
   name: string;
   tasks: string[];
-  instagram: { id: string; username: string } | null;
 }
 
 export interface MetaInstagramAccount {
@@ -198,7 +197,6 @@ export async function discoverMetaAccounts(): Promise<MetaAccountDiscovery> {
       id: page.id,
       name: page.name,
       tasks: page.tasks ?? [],
-      instagram: null,
     }));
   } catch {
     pages = [];
