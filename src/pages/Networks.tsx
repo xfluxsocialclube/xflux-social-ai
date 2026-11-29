@@ -21,6 +21,7 @@ export function Networks() {
   const [chosen, setChosen] = useState<string[]>(() => getPlanNetworks());
   const [open, setOpen] = useState<string | null>(null);
   const [metaState, setMetaState] = useState<MetaAuthorizationState>('none');
+  const [metaStateError, setMetaStateError] = useState<string | null>(null);
   const [metaBusy, setMetaBusy] = useState(false);
   const [metaMessage, setMetaMessage] = useState<string | null>(null);
   const [metaError, setMetaError] = useState<string | null>(null);
@@ -30,8 +31,14 @@ export function Networks() {
   const metaAbort = useRef<AbortController | null>(null);
 
   const refreshMeta = useCallback(async () => {
-    try { setMetaState(await getMetaAuthorizationState()); }
-    catch { setMetaState('none'); }
+    try {
+      setMetaState(await getMetaAuthorizationState());
+      setMetaStateError(null);
+    } catch (error) {
+      // Não transformar falha ao acessar o cofre do Windows em falsa indicação de desconexão.
+      setMetaState('none');
+      setMetaStateError(error instanceof Error ? error.message : 'Não foi possível consultar o cofre seguro do Windows.');
+    }
   }, []);
 
   useEffect(() => { void refreshMeta(); }, [refreshMeta]);
@@ -105,9 +112,10 @@ export function Networks() {
     <div className="stack">
       <h2 style={{ margin: 0 }}>{t('pub.int.title')}</h2>
       <Notice>O XFLUX funciona no dispositivo do cliente. Vídeos, legendas, calendário, fila e histórico permanecem no armazenamento escolhido pelo próprio cliente. O serviço seguro é usado somente para concluir a autorização da rede social.</Notice>
-      <Notice>Primeira etapa da Meta: o login oficial e a transferência segura da credencial estão sendo integrados. Mesmo após autorizar, a identificação da conta, a validação das permissões e a publicação por API ainda precisam ser concluídas. Nenhuma publicação será simulada.</Notice>
+      <Notice>O login oficial da Meta e o armazenamento seguro da credencial já estão disponíveis. A identificação das páginas e perfis, a validação das permissões e a publicação real são etapas separadas. Nenhuma publicação será simulada.</Notice>
       {metaMessage && <Notice>{metaMessage}</Notice>}
       {metaError && <Notice tone="warn">{metaError}</Notice>}
+      {metaStateError && <Notice tone="warn">Não foi possível verificar o estado da autorização no cofre do Windows: {metaStateError} A credencial não foi apagada por esta consulta.</Notice>}
       {metaState === 'saved' && <Notice>A autorização Meta está salva no cofre seguro do Windows. Instagram e Facebook ainda não serão apresentados como contas verificadas até consultarmos os dados oficiais da Meta.</Notice>}
       {metaState === 'expired' && <Notice tone="warn">A autorização Meta salva neste computador expirou. Faça a conexão novamente.</Notice>}
 
@@ -161,10 +169,12 @@ export function Networks() {
               <div className="row"><div className="net-dot" style={{ background: n.color }}>{n.name[0]}</div><strong>{n.priority}. {n.name}</strong></div>
               <div className="row">
                 {usesMeta && metaState === 'saved'
-                  ? <span className="pill ok">Autorização Meta salva</span>
+                  ? <span className="pill ok">Autorização Meta salva — conta ainda não verificada</span>
                   : usesMeta && metaState === 'expired'
                     ? <span className="pill warn">Autorização expirada</span>
-                    : <span className="pill off">{t('pub.conn.not-connected')}</span>}
+                    : usesMeta && metaStateError
+                      ? <span className="pill warn">Estado da autorização não verificado</span>
+                      : <span className="pill off">{t('pub.conn.not-connected')}</span>}
               </div>
               {facts && <div className="stack" style={{ gap: '.2rem' }}>
                 <small className="muted">{t(`pub.avail.${facts.directPublish}` as TranslationKey)}</small>
