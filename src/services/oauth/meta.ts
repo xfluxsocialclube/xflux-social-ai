@@ -134,11 +134,6 @@ export async function disconnectMetaAuthorization(): Promise<void> {
 }
 
 
-export interface MetaPermission {
-  permission: string;
-  status: string;
-}
-
 export interface MetaPageAccount {
   id: string;
   name: string;
@@ -146,10 +141,14 @@ export interface MetaPageAccount {
   instagram: { id: string; username: string } | null;
 }
 
+export interface MetaInstagramAccount {
+  id: string;
+  username: string;
+}
+
 export interface MetaAccountDiscovery {
   pages: MetaPageAccount[];
-  permissions: MetaPermission[];
-  missingPermissions: string[];
+  instagramAccounts: MetaInstagramAccount[];
   checkedAt: number;
 }
 
@@ -169,7 +168,7 @@ async function metaGraphGet<T>(path: string, accessToken: string): Promise<T> {
   return data;
 }
 
-/** Consulta páginas e perfis profissionais usando a credencial já salva no cofre do Windows. */
+/** Consulta contas profissionais compartilhadas pelo Login Unificado, sem exigir Página do Facebook. */
 export async function discoverMetaAccounts(): Promise<MetaAccountDiscovery> {
   if (!isTauri()) throw new Error('A identificação das contas está disponível no aplicativo instalado para Windows.');
   const raw = await readOAuthCredential(META_PROVIDER);
@@ -183,28 +182,34 @@ export async function discoverMetaAccounts(): Promise<MetaAccountDiscovery> {
     throw new Error('A autorização Meta expirou. Será necessário renovar a conexão.');
   }
 
-  const [pageResponse, permissionResponse] = await Promise.all([
-    metaGraphGet<{ data?: Array<{ id: string; name: string; tasks?: string[]; instagram_business_account?: { id: string; username?: string } }> }>(
-      'me/accounts?fields=id,name,tasks,instagram_business_account{id,username}&limit=100',
-      token.accessToken,
-    ),
-    metaGraphGet<{ data?: Array<{ permission: string; status: string }> }>('me/permissions', token.accessToken),
-  ]);
+  const instagramResponse = await metaGraphGet<{ data?: Array<{ id: string; username?: string }> }>(
+    'me/assigned_instagram_accounts?fields=id,username',
+    token.accessToken,
+  );
 
-  const permissions = permissionResponse.data ?? [];
-  const granted = new Set(permissions.filter((p) => p.status === 'granted').map((p) => p.permission));
-  const required = ['pages_show_list', 'pages_read_engagement', 'instagram_basic', 'instagram_content_publish'];
-  return {
-    pages: (pageResponse.data ?? []).map((page) => ({
+  // A lista de Páginas é complementar e não pode bloquear a identificação do Instagram.
+  let pages: MetaPageAccount[] = [];
+  try {
+    const pageResponse = await metaGraphGet<{ data?: Array<{ id: string; name: string; tasks?: string[] }> }>(
+      'me/accounts?fields=id,name,tasks&limit=100',
+      token.accessToken,
+    );
+    pages = (pageResponse.data ?? []).map((page) => ({
       id: page.id,
       name: page.name,
       tasks: page.tasks ?? [],
-      instagram: page.instagram_business_account
-        ? { id: page.instagram_business_account.id, username: page.instagram_business_account.username || '' }
-        : null,
+      instagram: null,
+    }));
+  } catch {
+    pages = [];
+  }
+
+  return {
+    pages,
+    instagramAccounts: (instagramResponse.data ?? []).map((account) => ({
+      id: account.id,
+      username: account.username || '',
     })),
-    permissions,
-    missingPermissions: required.filter((permission) => !granted.has(permission)),
     checkedAt: Math.floor(Date.now() / 1000),
   };
 }
@@ -285,115 +290,4 @@ export async function connectMetaAuthorization(onStatus?: (message: string) => v
     return;
   }
   throw new Error('A autorização não foi concluída dentro do prazo. Você pode tentar novamente.');
-}
-
-
-export interface InstagramProfile {
-  id: string;
-  username: string;
-  expiresAt: number | null;
-}
-
-interface InstagramOAuthResult {
-  pending: boolean;
-  accessToken?: string;
-  expiresAt?: number | null;
-  error?: string;
-}
-
-interface InstagramToken {
-  accessToken: string;
-  expiresAt: number | null;
-  savedAt: number;
-}
-
-export type InstagramAuthorizationState = 'none' | 'saved' | 'expired';
-
-export async function getInstagramAuthorizationState(): Promise<InstagramAuthorizationState> {
-  if (!isTauri()) return 'none';
-  const raw = await readOAuthCredential('instagram');
-  if (!raw) return 'none';
-  try {
-    const token = JSON.parse(raw) as InstagramToken;
-    if (!token.accessToken) return 'none';
-    if (token.expiresAt && token.expiresAt * 1000 <= Date.now()) return 'expired';
-    return 'saved';
-  } catch { return 'none'; }
-}
-
-export async function discoverInstagramProfile(): Promise<InstagramProfile> {
-  if (!isTauri()) throw new Error('A identificação do Instagram está disponível no aplicativo instalado para Windows.');
-  const raw = await readOAuthCredential('instagram');
-  if (!raw) throw new Error('A autorização direta do Instagram não está salva neste computador.');
-  let token: InstagramToken;
-  try { token = JSON.parse(raw) as InstagramToken; }
-  catch { throw new Error('A credencial do Instagram salva está inválida.'); }
-  if (!token.accessToken) throw new Error('A credencial do Instagram não contém um token válido.');
-  if (token.expiresAt && token.expiresAt * 1000 <= Date.now()) throw new Error('A autorização do Instagram expirou.');
-  const url = new URL('https://graph.instagram.com/v27.0/me');
-  url.searchParams.set('fields', 'user_id,username');
-  url.searchParams.set('access_token', token.accessToken);
-  const response = await fetch(url.toString(), { method: 'GET', cache: 'no-store' });
-  const data = await response.json() as { user_id?: string | number; id?: string | number; username?: string; error?: { message?: string } };
-  if (!response.ok || data.error || !(data.user_id || data.id)) {
-    throw new Error(data.error?.message || 'O Instagram não retornou a identificação da conta profissional.');
-  }
-  return { id: String(data.user_id || data.id), username: data.username || '', expiresAt: token.expiresAt };
-}
-
-export async function disconnectInstagramAuthorization(): Promise<void> {
-  if (!isTauri()) throw new Error('A conexão está disponível no aplicativo instalado para Windows.');
-  await deleteOAuthCredential('instagram');
-}
-
-export async function connectInstagramLoginAuthorization(
-  onStatus?: (message: string) => void,
-  options: ConnectOptions = {},
-): Promise<void> {
-  const { signal, onAuthorizationUrl } = options;
-  if (!isTauri()) throw new Error('A conexão oficial está disponível no aplicativo instalado para Windows.');
-  onStatus?.('Preparando o login direto do Instagram...');
-  const session = await getDeviceSession(signal);
-  const started = await jsonRequest<OAuthStartResponse>('/oauth/instagram/start', { method: 'POST', body: JSON.stringify({}) }, session, signal);
-  let authorization: URL;
-  try { authorization = new URL(started.authorizationUrl); }
-  catch { throw new Error('O Instagram retornou um endereço de autorização inválido.'); }
-  if (authorization.protocol !== 'https:' || authorization.hostname !== 'www.instagram.com') {
-    throw new Error('O endereço de autorização não pertence ao site oficial do Instagram.');
-  }
-  onAuthorizationUrl?.(authorization.toString());
-  onStatus?.('Abrindo o login oficial do Instagram...');
-  try {
-    await openUrl(authorization.toString());
-    onStatus?.('Conclua a autorização no Instagram e volte ao XFLUX...');
-  } catch {
-    onStatus?.('Abra o link de autorização copiado no navegador e conclua o login do Instagram...');
-  }
-  let failures = 0;
-  for (let attempt = 0; attempt < POLL_MAX_ATTEMPTS; attempt += 1) {
-    await wait(POLL_INTERVAL_MS, signal);
-    let result: InstagramOAuthResult;
-    try {
-      result = await jsonRequest<InstagramOAuthResult>('/oauth/instagram/result', { method: 'GET' }, session, signal);
-      failures = 0;
-    } catch (error) {
-      if (error instanceof MetaCancelled) throw error;
-      if (error instanceof MetaHttpError && (error.status === 401 || error.status === 410 || error.status === 503)) throw error;
-      failures += 1;
-      if (failures >= MAX_CONSECUTIVE_FAILURES) throw error;
-      continue;
-    }
-    if (result.pending) continue;
-    if (result.error) throw new Error('O Instagram não concluiu a autorização: ' + result.error);
-    if (!result.accessToken) throw new Error('O Instagram não entregou uma credencial válida.');
-    const token: InstagramToken = {
-      accessToken: result.accessToken,
-      expiresAt: result.expiresAt ?? null,
-      savedAt: Math.floor(Date.now() / 1000),
-    };
-    await storeOAuthCredential('instagram', JSON.stringify(token));
-    onStatus?.('Autorização do Instagram salva no cofre seguro do Windows. Verificando o perfil...');
-    return;
-  }
-  throw new Error('A autorização do Instagram não foi concluída dentro do prazo.');
 }
