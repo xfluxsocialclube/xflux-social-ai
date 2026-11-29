@@ -14,6 +14,12 @@ import {
   type MetaAuthorizationState,
   discoverMetaAccounts,
   type MetaAccountDiscovery,
+  connectInstagramLoginAuthorization,
+  getInstagramAuthorizationState,
+  discoverInstagramProfile,
+  disconnectInstagramAuthorization,
+  type InstagramAuthorizationState,
+  type InstagramProfile,
 } from '../services/oauth/meta';
 
 export function Networks() {
@@ -30,6 +36,12 @@ export function Networks() {
   const [accountsBusy, setAccountsBusy] = useState(false);
   const [metaDiscoveryAttempted, setMetaDiscoveryAttempted] = useState(false);
   const metaAbort = useRef<AbortController | null>(null);
+  const [instagramState, setInstagramState] = useState<InstagramAuthorizationState>('none');
+  const [instagramProfile, setInstagramProfile] = useState<InstagramProfile | null>(null);
+  const [instagramBusy, setInstagramBusy] = useState(false);
+  const [instagramMessage, setInstagramMessage] = useState<string | null>(null);
+  const [instagramError, setInstagramError] = useState<string | null>(null);
+  const [instagramUrl, setInstagramUrl] = useState<string | null>(null);
 
   const refreshMeta = useCallback(async () => {
     try {
@@ -43,6 +55,15 @@ export function Networks() {
   }, []);
 
   useEffect(() => { void refreshMeta(); }, [refreshMeta]);
+  const refreshInstagram = useCallback(async () => {
+    const state = await getInstagramAuthorizationState();
+    setInstagramState(state);
+    if (state === 'saved') {
+      try { setInstagramProfile(await discoverInstagramProfile()); setInstagramError(null); }
+      catch (error) { setInstagramProfile(null); setInstagramError(error instanceof Error ? error.message : 'Não foi possível identificar o Instagram.'); }
+    } else setInstagramProfile(null);
+  }, []);
+  useEffect(() => { void refreshInstagram(); }, [refreshInstagram]);
   // Sair da tela cancela a espera da autorização, para o botão nunca ficar preso.
   useEffect(() => () => { metaAbort.current?.abort(); }, []);
 
@@ -73,6 +94,30 @@ export function Networks() {
   };
 
   const cancelMeta = () => metaAbort.current?.abort();
+
+  const connectInstagram = async () => {
+    if (instagramBusy) return;
+    setInstagramBusy(true); setInstagramError(null); setInstagramMessage('Preparando conexão direta...'); setInstagramUrl(null);
+    try {
+      await connectInstagramLoginAuthorization(setInstagramMessage, { onAuthorizationUrl: setInstagramUrl });
+      await refreshInstagram();
+      setInstagramMessage('Login do Instagram concluído. O perfil foi consultado pela API oficial.');
+    } catch (error) {
+      setInstagramError(error instanceof Error ? error.message : 'Não foi possível conectar o Instagram.');
+      setInstagramMessage(null);
+    } finally { setInstagramBusy(false); setInstagramUrl(null); }
+  };
+  const copyInstagramLink = async () => {
+    if (!instagramUrl) return;
+    try { await navigator.clipboard.writeText(instagramUrl); setInstagramMessage('Link copiado. Cole no navegador para concluir o login.'); }
+    catch { setInstagramError('Não foi possível copiar o link.'); }
+  };
+  const disconnectInstagram = async () => {
+    setInstagramBusy(true); setInstagramError(null);
+    try { await disconnectInstagramAuthorization(); setInstagramState('none'); setInstagramProfile(null); setInstagramMessage('A conexão direta do Instagram foi removida deste computador.'); }
+    catch (error) { setInstagramError(error instanceof Error ? error.message : 'Não foi possível desconectar.'); }
+    finally { setInstagramBusy(false); }
+  };
 
   const copyMetaLink = async () => {
     if (!metaUrl) return;
@@ -141,7 +186,7 @@ export function Networks() {
           {metaState !== 'none' && <button className="btn ghost small" disabled={metaBusy} onClick={() => void disconnectMeta()}>Desconectar Meta</button>}
         </div>
       </div>
-      {metaState === 'saved' && <div className="card" style={{ alignItems: 'stretch', textAlign: 'left' }}>
+      <div className="card" style={{ alignItems: 'stretch', textAlign: 'left' }}>\n        <strong>Instagram profissional — login direto</strong>\n        <small className="muted">Conexão oficial do Instagram, sem exigir Página do Facebook. A credencial fica no cofre seguro deste computador.</small>\n        {instagramMessage && <Notice>{instagramMessage}</Notice>}\n        {instagramError && <Notice tone="warn">{instagramError}</Notice>}\n        <div className="toolbar">\n          <button className="btn small" disabled={instagramBusy} onClick={() => void connectInstagram()}>{instagramBusy ? 'Aguardando Instagram...' : instagramState === 'saved' ? 'Reconectar Instagram' : 'Conectar Instagram'}</button>\n          {instagramUrl && <button className="btn ghost small" onClick={() => void copyInstagramLink()}>Copiar link</button>}\n          {instagramState !== 'none' && <button className="btn ghost small" disabled={instagramBusy} onClick={() => void disconnectInstagram()}>Desconectar Instagram</button>}\n        </div>\n        {instagramProfile && <><span className="pill ok">Conectada — @{instagramProfile.username || 'perfil profissional'}</span><small className="muted">ID do Instagram: {instagramProfile.id}</small></>}\n        {instagramState === 'saved' && !instagramProfile && !instagramError && <span className="pill">Autorização salva — verificando perfil</span>}\n        {instagramState === 'expired' && <span className="pill warn">Autorização expirada</span>}\n      </div>\n      {metaState === 'saved' && <div className="card" style={{ alignItems: 'stretch', textAlign: 'left' }}>
         <strong>Identificação das contas</strong>
         <small className="muted">Consulta oficial usando a autorização já salva no cofre do Windows. Nenhum token é exibido ou enviado para armazenamento externo pelo XFLUX.</small>
         <div className="toolbar">
@@ -173,7 +218,7 @@ export function Networks() {
         {ADAPTERS.map((n) => {
           const facts = getFacts(n.id);
           const route = planRoute(n.id);
-          const usesMeta = n.id === 'instagram' || n.id === 'facebook';
+          const usesMeta = n.id === 'facebook';
           return (
             <div className="card net" key={n.id} style={{ alignItems: 'stretch', textAlign: 'left' }}>
               <div className="row"><div className="net-dot" style={{ background: n.color }}>{n.name[0]}</div><strong>{n.priority}. {n.name}</strong></div>
@@ -202,7 +247,7 @@ export function Networks() {
               <div className="toolbar">
                 <button className="btn ghost small" onClick={() => setOpen(open === n.id ? null : n.id)}>{open === n.id ? t('pub.hide') : t('pub.details')}</button>
               </div>
-              {usesMeta && <small className="muted">Este serviço usa a autorização única da Meta exibida acima. A conta e as permissões específicas ainda serão identificadas pela consulta oficial à Meta.</small>}
+              {usesMeta && <small className="muted">A conexão do Facebook por este fluxo depende de uma Página administrada pelo perfil. O Instagram possui conexão direta separada acima.</small>}
               <label className="switch-row"><input type="checkbox" checked={chosen.includes(n.id)} onChange={() => toggle(n.id)} /><span>{t('net.usePlan')}</span></label>
               {open === n.id && facts && <div className="stack" style={{ gap: '.4rem' }}>
                 <strong>{t('pub.route.missing')}</strong>
