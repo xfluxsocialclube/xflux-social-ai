@@ -48,7 +48,7 @@ export async function importFiles(files: File[]): Promise<ImportReport> {
       const info = await makeThumb(file);
       const item: MediaItem = {
         id: uid(), name: file.name, ext: (file.name.split('.').pop() ?? '').toLowerCase(), mime: file.type, kind,
-        size: file.size, hash, path, importedAt: now(), categoryId: null, ai: null, ...info,
+        size: file.size, hash, path, importedAt: now(), categoryId: null, ai: null, reviewStatus: 'pending', ...info,
       };
       await dbPut('media', item);
       await log('import', item.id, item.name);
