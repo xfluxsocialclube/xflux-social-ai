@@ -15,6 +15,14 @@ export interface MediaItem {
   duration?: number;       // segundos (vídeos)
   thumb?: Blob;            // miniatura pequena (não é o arquivo original)
   ai: null;                // reservado: resultado de análise por IA (futuro)
+  /** Metadados do fluxo de preparação; opcionais para compatibilidade com bibliotecas antigas. */
+  productName?: string;
+  platformTargets?: ('instagram' | 'youtube' | 'tiktok' | 'shopee')[];
+  caption?: string;
+  hashtags?: string;
+  affiliateLink?: string;
+  reviewStatus?: 'pending' | 'approved' | 'rejected';
+  reviewNote?: string;
 }
 export interface Category { id: string; name: string; }
 export type HistoryAction = 'import' | 'duplicate' | 'delete' | 'category';
