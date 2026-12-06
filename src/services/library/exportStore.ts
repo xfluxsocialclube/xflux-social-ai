@@ -1,19 +1,48 @@
 /**
- * Exportação segura para uma pasta escolhida pelo usuário.
- * Os arquivos exportados ficam em <pasta escolhida>/XFLUX e nunca substituem arquivos existentes.
+ * Destino independente da biblioteca. Pode ser uma pasta local ou uma pasta
+ * sincronizada pelos aplicativos oficiais do Google Drive/OneDrive.
+ * Nunca substitui arquivos existentes.
  */
 import { isTauri } from '@tauri-apps/api/core';
 import { join } from '@tauri-apps/api/path';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { exists, mkdir, writeFile } from '@tauri-apps/plugin-fs';
-import { kvGet } from '../db';
+import { kvGet, kvSet } from '../db';
 
-const KEY = 'libraryDir';
+const KEY = 'exportDir';
 type Dir = FileSystemDirectoryHandle;
+interface Picker { showDirectoryPicker?: (options: { mode: 'readwrite' }) => Promise<Dir>; }
 interface FileHandleLike {
   createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
 }
 const safe = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
   .replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'SEM_NOME';
+
+export async function chooseExportFolder(): Promise<boolean> {
+  if (isTauri()) {
+    const selected = await openDialog({ directory: true, multiple: false, recursive: true, title: 'Escolha a pasta onde o XFLUX organizará as cópias aprovadas' });
+    if (typeof selected !== 'string' || !selected) return false;
+    await kvSet(KEY, selected);
+    return true;
+  }
+  const picker = window as unknown as Picker;
+  if (!picker.showDirectoryPicker) throw new Error('Este navegador não oferece seleção de pastas. Use o aplicativo XFLUX para Windows.');
+  const selected = await picker.showDirectoryPicker({ mode: 'readwrite' });
+  await kvSet(KEY, selected);
+  try { await navigator.storage?.persist?.(); } catch { /* opcional */ }
+  return true;
+}
+
+export async function hasExportFolder(): Promise<boolean> {
+  const base = await kvGet<string | Dir>(KEY);
+  if (!base) return false;
+  if (isTauri()) return typeof base === 'string' && await exists(base);
+  if (typeof base === 'string') return false;
+  try {
+    const permission = await base.queryPermission({ mode: 'readwrite' });
+    return permission === 'granted';
+  } catch { return false; }
+}
 
 async function writeBrowser(root: Dir, relativePath: string, data: Blob): Promise<void> {
   const parts = relativePath.split('/').filter(Boolean);
@@ -36,12 +65,12 @@ async function writeBrowser(root: Dir, relativePath: string, data: Blob): Promis
 
 export async function exportFileExists(relativePath: string): Promise<boolean> {
   const base = await kvGet<string | Dir>(KEY);
-  if (!base) throw new Error('Escolha primeiro a pasta da Biblioteca.');
+  if (!base) throw new Error('Escolha primeiro a pasta de destino.');
   if (isTauri()) {
-    if (typeof base !== 'string') throw new Error('Pasta local inválida. Selecione novamente a pasta da Biblioteca.');
+    if (typeof base !== 'string') throw new Error('Pasta de destino inválida. Selecione novamente.');
     return exists(await join(base, 'XFLUX', ...relativePath.split('/').filter(Boolean)));
   }
-  if (typeof base === 'string') throw new Error('Pasta local inválida. Selecione novamente a pasta da Biblioteca.');
+  if (typeof base === 'string') throw new Error('Pasta de destino inválida. Selecione novamente.');
   const parts = relativePath.split('/').filter(Boolean);
   const fileName = parts.pop();
   if (!fileName) throw new Error('Nome de arquivo inválido.');
@@ -59,9 +88,9 @@ export async function exportFileExists(relativePath: string): Promise<boolean> {
 
 export async function writeExportFile(relativePath: string, data: Blob): Promise<void> {
   const base = await kvGet<string | Dir>(KEY);
-  if (!base) throw new Error('Escolha primeiro a pasta da Biblioteca.');
+  if (!base) throw new Error('Escolha primeiro a pasta de destino.');
   if (isTauri()) {
-    if (typeof base !== 'string') throw new Error('Pasta local inválida. Selecione novamente a pasta da Biblioteca.');
+    if (typeof base !== 'string') throw new Error('Pasta de destino inválida. Selecione novamente.');
     const fullPath = await join(base, 'XFLUX', ...relativePath.split('/').filter(Boolean));
     if (await exists(fullPath)) throw new Error('O arquivo já existe; nenhum arquivo foi substituído.');
     const parts = relativePath.split('/').filter(Boolean);
@@ -70,7 +99,7 @@ export async function writeExportFile(relativePath: string, data: Blob): Promise
     await writeFile(fullPath, new Uint8Array(await data.arrayBuffer()));
     return;
   }
-  if (typeof base === 'string') throw new Error('Pasta local inválida. Selecione novamente a pasta da Biblioteca.');
+  if (typeof base === 'string') throw new Error('Pasta de destino inválida. Selecione novamente.');
   await writeBrowser(base, relativePath, data);
 }
 
