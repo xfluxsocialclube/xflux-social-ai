@@ -26,7 +26,9 @@ export function PreparationPanel() {
     if (current) setDraft(current);
   };
 
-  useEffect(() => { void refresh(); }, []);\n\n  useEffect(() => {\n    const reload = () => { void refresh(); };\n    window.addEventListener('xflux:library-updated', reload);\n    return () => window.removeEventListener('xflux:library-updated', reload);\n  }, [selectedId]);
+  useEffect(() => { void refresh(); }, []);
+
+  useEffect(() => {\n    const reload = () => { void refresh(); };\n    window.addEventListener('xflux:library-updated', reload);\n    return () => window.removeEventListener('xflux:library-updated', reload);\n  }, [selectedId]);
 
   const update = <K extends keyof MediaItem,>(key: K, value: MediaItem[K]) => {
     setDraft((current) => current ? { ...current, [key]: value } : current);
