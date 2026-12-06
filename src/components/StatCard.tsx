@@ -1,4 +1,4 @@
-export function StatCard({ label, value, tag }: { label: string; value: number; tag?: string }) {
+export function StatCard({ label, value, tag }: { label: string; value: number | string; tag?: string }) {
   return (
     <div className="card stat">
       <span className="stat-label">{label}</span>
