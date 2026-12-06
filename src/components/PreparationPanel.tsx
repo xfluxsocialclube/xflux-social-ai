@@ -3,6 +3,7 @@ import { dbPut } from '../services/db';
 import { listCategories, listMedia } from '../services/library/library';
 import { readLibraryFile } from '../services/library/fsStore';
 import { exportApprovedVideos } from '../services/library/exportPrepared';
+import { chooseExportFolder, hasExportFolder } from '../services/library/exportStore';
 import { analyzeVideoForPreparation } from '../services/library/analyzeVideo';
 import type { Category, MediaItem } from '../services/library/types';
 
@@ -25,6 +26,7 @@ export function PreparationPanel() {
   const [exportMessage, setExportMessage] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisMessage, setAnalysisMessage] = useState('');
+  const [exportFolderReady, setExportFolderReady] = useState(false);
   const [visibleFacts, setVisibleFacts] = useState<string[]>([]);
 
   const refresh = async () => {
@@ -38,7 +40,10 @@ export function PreparationPanel() {
     if (current) setDraft(current);
   };
 
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    void refresh();
+    hasExportFolder().then(setExportFolderReady).catch(() => setExportFolderReady(false));
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -68,6 +73,15 @@ export function PreparationPanel() {
     await dbPut('media', draft);
     setItems((current) => current.map((item) => item.id === draft.id ? draft : item));
     setSaved(true);
+  };
+
+  const chooseDestination = async () => {
+    try {
+      const selected = await chooseExportFolder();
+      if (selected) setExportFolderReady(true);
+    } catch (error) {
+      setExportMessage(error instanceof Error ? error.message : 'Não foi possível selecionar a pasta de destino.');
+    }
   };
 
   const exportApproved = async () => {
@@ -132,8 +146,9 @@ export function PreparationPanel() {
         <p className="muted">Organize as informações e revise cada vídeo. O XFLUX só copia os vídeos aprovados para a pasta local; não publica nem envia à nuvem.</p>
       </div>
       <div className="toolbar-inline">
-        <button className="btn" disabled={exporting || !(draft?.reviewStatus === 'approved' && draft.productName?.trim() && draft.platformTargets?.length) && !items.some((item) => item.reviewStatus === 'approved' && item.productName?.trim() && item.platformTargets?.length)} onClick={() => void exportApproved()}>{exporting ? 'Organizando...' : 'Exportar vídeos aprovados'}</button>
-        <span className="muted">A exportação cria cópias em XFLUX/SHOPEE/PLATAFORMA/CATEGORIA/PRODUTO.</span>
+        <button className="btn ghost" onClick={() => void chooseDestination()}>Escolher pasta de destino</button>
+        <button className="btn" disabled={!exportFolderReady || exporting || !(draft?.reviewStatus === 'approved' && draft.productName?.trim() && draft.platformTargets?.length) && !items.some((item) => item.reviewStatus === 'approved' && item.productName?.trim() && item.platformTargets?.length)} onClick={() => void exportApproved()}>{exporting ? 'Organizando...' : 'Exportar vídeos aprovados'}</button>
+        <span className="muted">{exportFolderReady ? 'Destino selecionado. Se for uma pasta sincronizada do Google Drive ou OneDrive, o aplicativo oficial da nuvem fará a sincronização.' : 'Escolha uma pasta local ou uma pasta já sincronizada pelo Google Drive/OneDrive.'}</span>
       </div>
       {exportMessage && <p className="muted" role="status">{exportMessage}</p>}
       <label className="stack">
