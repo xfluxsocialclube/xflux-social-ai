@@ -51,4 +51,4 @@ export async function writeExportFile(relativePath: string, data: Blob): Promise
   await writeBrowser(base, relativePath, data);
 }
 
-export const exportFolderName = (productName: string, itemId: string) => `${safe(productName)}_${itemId.slice(0, 6)}`;
+export const exportFolderName = (productName: string, itemId: string, sequence: number) => `${safe(productName)}${String(sequence).padStart(2, '0')}_${itemId.slice(0, 6)}`;
