@@ -1,4 +1,6 @@
 export type MediaKind = 'image' | 'video';
+export type TargetPlatform = 'instagram' | 'youtube' | 'tiktok' | 'shopee';
+export interface PlatformCopy { caption?: string; hashtags?: string; affiliateLink?: string; }
 export interface MediaItem {
   id: string;
   name: string;
@@ -15,6 +17,16 @@ export interface MediaItem {
   duration?: number;       // segundos (vídeos)
   thumb?: Blob;            // miniatura pequena (não é o arquivo original)
   ai: null;                // reservado: resultado de análise por IA (futuro)
+  /** Metadados do fluxo de preparação; opcionais para compatibilidade com bibliotecas antigas. */
+  productName?: string;
+  platformTargets?: TargetPlatform[];
+  /** Texto independente para cada destino; os campos genéricos permanecem como compatibilidade. */
+  platformContent?: Partial<Record<TargetPlatform, PlatformCopy>>;
+  caption?: string;
+  hashtags?: string;
+  affiliateLink?: string;
+  reviewStatus?: 'pending' | 'approved' | 'rejected';
+  reviewNote?: string;
 }
 export interface Category { id: string; name: string; }
 export type HistoryAction = 'import' | 'duplicate' | 'delete' | 'category';

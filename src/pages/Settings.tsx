@@ -26,7 +26,7 @@ export function Settings({ showMascot, onToggleMascot }: { showMascot: boolean; 
         <Notice>{t('set.storageIntro')}</Notice>
         <ul className="list">
           {STORAGE_PROVIDERS.map((p) => (
-            <li key={p.id}><span>{t(p.labelKey)}</span><span className="pill off">{t('common.planned')}</span></li>
+            <li key={p.id}><span>{t(p.labelKey)}</span><span className={`pill ${p.id === 'local' || p.id === 'gdrive' || p.id === 'onedrive' ? 'ok' : 'off'}`}>{p.id === 'local' ? t('common.available') : p.id === 'gdrive' || p.id === 'onedrive' ? t('common.syncFolder') : t('common.planned')}</span></li>
           ))}
         </ul>
       </section>

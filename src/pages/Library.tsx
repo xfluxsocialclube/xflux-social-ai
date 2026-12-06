@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Notice } from '../components/Notice';
+import { PreparationPanel } from '../components/PreparationPanel';
 import { EmptyState } from '../components/EmptyState';
 import { Modal } from '../components/Modal';
 import { useI18n } from '../i18n/I18nContext';
@@ -77,6 +78,7 @@ export function Library() {
   const [cat, setCat] = useState('all');
   const [newCat, setNewCat] = useState('');
   const [busy, setBusy] = useState(false);
+  const [importProgress, setImportProgress] = useState('');
   const [report, setReport] = useState<ImportReport | null>(null);
   const [sel, setSel] = useState<MediaItem | null>(null);
   const [del, setDel] = useState<MediaItem | null>(null);
@@ -99,8 +101,8 @@ export function Library() {
     const files = Array.from(list ?? []);
     if (input.current) input.current.value = '';
     if (!files.length) return;
-    setBusy(true); setReport(null);
-    try { setReport(await importFiles(files)); } finally { setBusy(false); await refresh(); }
+    setBusy(true); setReport(null); setImportProgress('0/' + files.length);
+    try { setReport(await importFiles(files, (done, total, name) => setImportProgress(done + '/' + total + ' · ' + name))); } finally { setBusy(false); setImportProgress(''); await refresh(); window.dispatchEvent(new Event('xflux:library-updated')); }
   };
   const pick = async () => { try { await chooseFolder(); setStatus(await getFolderStatus()); } catch { /* usuário cancelou */ } };
   const reconnect = async () => { await requestAccess(); setStatus(await getFolderStatus()); };
@@ -128,7 +130,7 @@ export function Library() {
   return (
     <div className="stack">
       <div className="toolbar">
-        <button className="btn" disabled={busy} onClick={() => input.current?.click()}>{busy ? t('lib.importing') : t('lib.import')}</button>
+        <button className="btn" disabled={busy} onClick={() => input.current?.click()}>{busy ? t('lib.importing') + ' ' + importProgress : t('lib.import')}</button>
         <input ref={input} type="file" multiple accept="image/*,video/*" hidden onChange={(e) => onFiles(e.target.files)} />
         <input className="search" type="search" placeholder={t('lib.search')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('lib.search')} />
         <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} aria-label={t('lib.allTypes')}>
@@ -143,6 +145,7 @@ export function Library() {
           <button className="btn ghost" type="submit" disabled={!newCat.trim()}>{t('lib.addCat')}</button>
         </form>
       </div>
+      <PreparationPanel />
       {report && (
         <Notice tone={report.rejected.length ? 'warn' : 'info'}>
           <strong>{t('lib.report')}:</strong> {report.imported} {t('lib.rImported')} · {report.duplicates} {t('lib.rDup')}
