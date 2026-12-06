@@ -42,7 +42,11 @@ export function PreparationPanel() {
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [draft?.id, draft?.path]);
 
-  useEffect(() => {\n    const reload = () => { void refresh(); };\n    window.addEventListener('xflux:library-updated', reload);\n    return () => window.removeEventListener('xflux:library-updated', reload);\n  }, [selectedId]);
+  useEffect(() => {
+    const reload = () => { void refresh(); };
+    window.addEventListener('xflux:library-updated', reload);
+    return () => window.removeEventListener('xflux:library-updated', reload);
+  }, [selectedId]);
 
   const update = <K extends keyof MediaItem,>(key: K, value: MediaItem[K]) => {
     setDraft((current) => current ? { ...current, [key]: value } : current);
