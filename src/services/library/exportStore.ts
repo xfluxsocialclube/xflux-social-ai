@@ -10,7 +10,9 @@ import { exists, mkdir, writeFile } from '@tauri-apps/plugin-fs';
 import { kvGet, kvSet } from '../db';
 
 const KEY = 'exportDir';
-type Dir = FileSystemDirectoryHandle;
+type Dir = FileSystemDirectoryHandle & {
+  queryPermission(options?: { mode?: 'read' | 'readwrite' }): Promise<PermissionState>;
+};
 interface Picker { showDirectoryPicker?: (options: { mode: 'readwrite' }) => Promise<Dir>; }
 interface FileHandleLike {
   createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
