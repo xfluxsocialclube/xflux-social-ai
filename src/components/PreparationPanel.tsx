@@ -3,6 +3,7 @@ import { dbPut } from '../services/db';
 import { listCategories, listMedia } from '../services/library/library';
 import { readLibraryFile } from '../services/library/fsStore';
 import { exportApprovedVideos } from '../services/library/exportPrepared';
+import { analyzeVideoForPreparation } from '../services/library/analyzeVideo';
 import type { Category, MediaItem } from '../services/library/types';
 
 type Platform = NonNullable<MediaItem['platformTargets']>[number];
@@ -22,6 +23,9 @@ export function PreparationPanel() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState('');
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analysisMessage, setAnalysisMessage] = useState('');
+  const [visibleFacts, setVisibleFacts] = useState<string[]>([]);
 
   const refresh = async () => {
     const [allMedia, allCategories] = await Promise.all([listMedia(), listCategories()]);
@@ -80,6 +84,34 @@ export function PreparationPanel() {
     } finally { setExporting(false); }
   };
 
+  const analyze = async () => {
+    if (!draft) return;
+    setAnalyzing(true);
+    setAnalysisMessage('');
+    setVisibleFacts([]);
+    try {
+      const file = await readLibraryFile(draft.path);
+      const suggestion = await analyzeVideoForPreparation(draft, file);
+      const matchedCategory = categories.find((category) => category.name.toLocaleLowerCase() === suggestion.categoryName.toLocaleLowerCase());
+      const updated: MediaItem = {
+        ...draft,
+        productName: draft.productName?.trim() || suggestion.productName,
+        categoryId: draft.categoryId || matchedCategory?.id || null,
+        caption: draft.caption?.trim() || suggestion.caption,
+        hashtags: draft.hashtags?.trim() || suggestion.hashtags,
+        platformTargets: draft.platformTargets?.length ? draft.platformTargets : suggestion.platformTargets,
+      };
+      setDraft(updated);
+      setVisibleFacts(suggestion.visibleFacts);
+      setAnalysisMessage('Sugestões preenchidas nos campos vazios. Confira os quadros e revise tudo antes de aprovar.');
+      setSaved(false);
+    } catch (error) {
+      setAnalysisMessage(error instanceof Error ? error.message : 'Não foi possível analisar este vídeo.');
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
   const choose = (id: string) => {
     setSelectedId(id);
     setDraft(items.find((item) => item.id === id) ?? null);
@@ -114,6 +146,16 @@ export function PreparationPanel() {
         <div className="preview">
           {previewUrl ? <video src={previewUrl} controls preload="metadata" /> : <p className="muted">Prévia indisponível para este arquivo.</p>}
         </div>
+        <div className="toolbar-inline">
+          <button className="btn" disabled={analyzing} onClick={() => void analyze()}>{analyzing ? 'Analisando quadros...' : 'Analisar com IA local'}</button>
+          <span className="muted">Usa o Ollama configurado e um modelo com visão.</span>
+        </div>
+        {analysisMessage && <p className="muted" role="status">{analysisMessage}</p>}
+        {visibleFacts.length > 0 && <div className="card stack">
+          <strong>O que a IA identificou nos quadros</strong>
+          <ul>{visibleFacts.map((fact, index) => <li key={index}>{fact}</li>)}</ul>
+          <small className="muted">A IA analisou quatro quadros amostrados, não o vídeo inteiro. Confirme a identificação do produto.</small>
+        </div>}
         <label className="stack">
           <strong>Categoria do produto</strong>
           <select value={draft.categoryId ?? ''} onChange={(event) => update('categoryId', event.target.value || null)}>
