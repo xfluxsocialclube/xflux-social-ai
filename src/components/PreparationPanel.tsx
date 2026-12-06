@@ -1,0 +1,114 @@
+import { useEffect, useState } from 'react';
+import { dbPut } from '../services/db';
+import { listMedia } from '../services/library/library';
+import type { MediaItem } from '../services/library/types';
+
+type Platform = NonNullable<MediaItem['platformTargets']>[number];
+const platforms: { id: Platform; label: string }[] = [
+  { id: 'instagram', label: 'Instagram' },
+  { id: 'youtube', label: 'YouTube' },
+  { id: 'tiktok', label: 'TikTok' },
+  { id: 'shopee', label: 'Shopee' },
+];
+
+export function PreparationPanel() {
+  const [items, setItems] = useState<MediaItem[]>([]);
+  const [selectedId, setSelectedId] = useState('');
+  const [draft, setDraft] = useState<MediaItem | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  const refresh = async () => {
+    const videos = (await listMedia()).filter((item) => item.kind === 'video');
+    videos.sort((a, b) => b.importedAt.localeCompare(a.importedAt));
+    setItems(videos);
+    if (!selectedId && videos.length) setSelectedId(videos[0].id);
+    const current = videos.find((item) => item.id === selectedId) ?? videos[0];
+    if (current) setDraft(current);
+  };
+
+  useEffect(() => { void refresh(); }, []);
+
+  const update = <K extends keyof MediaItem>(key: K, value: MediaItem[K]) => {
+    setDraft((current) => current ? { ...current, [key]: value } : current);
+    setSaved(false);
+  };
+
+  const save = async () => {
+    if (!draft) return;
+    await dbPut('media', draft);
+    setItems((current) => current.map((item) => item.id === draft.id ? draft : item));
+    setSaved(true);
+  };
+
+  const choose = (id: string) => {
+    setSelectedId(id);
+    setDraft(items.find((item) => item.id === id) ?? null);
+    setSaved(false);
+  };
+
+  if (!items.length) return (
+    <section className="card stack">
+      <h2>Preparar vídeos</h2>
+      <p className="muted">Importe seus vídeos na Biblioteca para começar a organizar produtos, plataformas e legendas.</p>
+    </section>
+  );
+
+  return (
+    <section className="card stack">
+      <div>
+        <h2>Preparar vídeos</h2>
+        <p className="muted">Organize as informações e revise cada vídeo. Nada será publicado ou enviado à nuvem nesta etapa.</p>
+      </div>
+      <label className="stack">
+        <strong>Vídeo da biblioteca</strong>
+        <select value={draft?.id ?? ''} onChange={(event) => choose(event.target.value)}>
+          {items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+      </label>
+      {draft && <>
+        <label className="stack">
+          <strong>Nome do produto</strong>
+          <input value={draft.productName ?? ''} onChange={(event) => update('productName', event.target.value)} placeholder="Ex.: Fogão 5 bocas" />
+        </label>
+        <div className="stack">
+          <strong>Onde este vídeo será usado?</strong>
+          <div className="toolbar-inline">
+            {platforms.map((platform) => <label key={platform.id}>
+              <input type="checkbox" checked={(draft.platformTargets ?? []).includes(platform.id)}
+                onChange={(event) => {
+                  const current = draft.platformTargets ?? [];
+                  update('platformTargets', event.target.checked
+                    ? [...current, platform.id]
+                    : current.filter((value) => value !== platform.id));
+                }} /> {platform.label}
+            </label>)}
+          </div>
+        </div>
+        <label className="stack">
+          <strong>Legenda</strong>
+          <textarea rows={4} value={draft.caption ?? ''} onChange={(event) => update('caption', event.target.value)} placeholder="Digite ou revise a legenda..." />
+        </label>
+        <label className="stack">
+          <strong>Hashtags</strong>
+          <textarea rows={2} value={draft.hashtags ?? ''} onChange={(event) => update('hashtags', event.target.value)} placeholder="#oferta #casa..." />
+        </label>
+        <label className="stack">
+          <strong>Link de afiliado</strong>
+          <input type="url" value={draft.affiliateLink ?? ''} onChange={(event) => update('affiliateLink', event.target.value)} placeholder="Cole o link do produto" />
+        </label>
+        <label className="stack">
+          <strong>Revisão</strong>
+          <select value={draft.reviewStatus ?? 'pending'} onChange={(event) => update('reviewStatus', event.target.value as NonNullable<MediaItem['reviewStatus']>)}>
+            <option value="pending">Pendente de revisão</option>
+            <option value="approved">Aprovado para organizar</option>
+            <option value="rejected">Não usar</option>
+          </select>
+        </label>
+        <div className="toolbar-inline">
+          <button className="btn" onClick={() => void save()}>Salvar informações</button>
+          {saved && <span className="muted" role="status">Informações salvas.</span>}
+        </div>
+      </>}
+    </section>
+  );
+}
