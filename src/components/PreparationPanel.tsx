@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { dbPut } from '../services/db';
 import { listMedia } from '../services/library/library';
 import { readLibraryFile } from '../services/library/fsStore';
+import { exportApprovedVideos } from '../services/library/exportPrepared';
 import type { MediaItem } from '../services/library/types';
 
 type Platform = NonNullable<MediaItem['platformTargets']>[number];
@@ -18,6 +19,8 @@ export function PreparationPanel() {
   const [draft, setDraft] = useState<MediaItem | null>(null);
   const [saved, setSaved] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportMessage, setExportMessage] = useState('');
 
   const refresh = async () => {
     const videos = (await listMedia()).filter((item) => item.kind === 'video');
@@ -60,6 +63,18 @@ export function PreparationPanel() {
     setSaved(true);
   };
 
+  const exportApproved = async () => {
+    setExporting(true);
+    setExportMessage('');
+    try {
+      const result = await exportApprovedVideos(items);
+      const details = result.errors.length ? ` Erros: ${result.errors.join(' | ')}` : '';
+      setExportMessage(`${result.exported} cópias exportadas; ${result.skipped} vídeos ignorados.${details}`);
+    } catch (error) {
+      setExportMessage(error instanceof Error ? error.message : 'Não foi possível exportar os vídeos.');
+    } finally { setExporting(false); }
+  };
+
   const choose = (id: string) => {
     setSelectedId(id);
     setDraft(items.find((item) => item.id === id) ?? null);
@@ -77,8 +92,13 @@ export function PreparationPanel() {
     <section className="card stack">
       <div>
         <h2>Preparar vídeos</h2>
-        <p className="muted">Organize as informações e revise cada vídeo. Nada será publicado ou enviado à nuvem nesta etapa.</p>
+        <p className="muted">Organize as informações e revise cada vídeo. O XFLUX só copia os vídeos aprovados para a pasta local; não publica nem envia à nuvem.</p>
       </div>
+      <div className="toolbar-inline">
+        <button className="btn" disabled={exporting || !items.some((item) => item.reviewStatus === 'approved' && item.productName?.trim() && item.platformTargets?.length)} onClick={() => void exportApproved()}>{exporting ? 'Organizando...' : 'Exportar vídeos aprovados'}</button>
+        <span className="muted">A exportação cria cópias em XFLUX/SHOPEE/PLATAFORMA/CATEGORIA/PRODUTO.</span>
+      </div>
+      {exportMessage && <p className="muted" role="status">{exportMessage}</p>}
       <label className="stack">
         <strong>Vídeo da biblioteca</strong>
         <select value={draft?.id ?? ''} onChange={(event) => choose(event.target.value)}>
