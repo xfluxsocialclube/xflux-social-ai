@@ -5,7 +5,7 @@ import { deleteLibraryFile, writeLibraryFile } from './fsStore';
 import { makeThumb } from './thumbs';
 import type { Category, HistoryAction, HistoryEntry, ImportReport, MediaItem, UsageRecord } from './types';
 
-export const MAX_FILE_BYTES = 1024 * 1024 * 1024; // 1 GB (o hash SHA-256 lê o arquivo na memória)
+export const MAX_FILE_BYTES = 250 * 1024 * 1024; // 250 MB: o SHA-256 é calculado com Web Crypto em memória
 const uid = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
 
