@@ -147,6 +147,27 @@ export function PreparationPanel() {
           <strong>Hashtags</strong>
           <textarea rows={2} value={draft.hashtags ?? ''} onChange={(event) => update('hashtags', event.target.value)} placeholder="#oferta #casa..." />
         </label>
+        {(draft.platformTargets ?? []).map((target) => {
+          const platform = platforms.find((entry) => entry.id === target);
+          const copy = draft.platformContent?.[target] ?? {};
+          return <fieldset className="card stack" key={target}>
+            <legend><strong>Versão para {platform?.label ?? target}</strong></legend>
+            <label className="stack">
+              <strong>Legenda de {platform?.label ?? target}</strong>
+              <textarea rows={3} value={copy.caption ?? ''} onChange={(event) => update('platformContent', {
+                ...(draft.platformContent ?? {}),
+                [target]: { ...copy, caption: event.target.value },
+              })} placeholder="Legenda específica desta plataforma..." />
+            </label>
+            <label className="stack">
+              <strong>Hashtags de {platform?.label ?? target}</strong>
+              <textarea rows={2} value={copy.hashtags ?? ''} onChange={(event) => update('platformContent', {
+                ...(draft.platformContent ?? {}),
+                [target]: { ...copy, hashtags: event.target.value },
+              })} placeholder="#hashtags específicas..." />
+            </label>
+          </fieldset>;
+        })}
         <label className="stack">
           <strong>Link de afiliado</strong>
           <input type="url" value={draft.affiliateLink ?? ''} onChange={(event) => update('affiliateLink', event.target.value)} placeholder="Cole o link do produto" />
