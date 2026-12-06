@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { dbPut } from '../services/db';
 import { listMedia } from '../services/library/library';
+import { readLibraryFile } from '../services/library/fsStore';
 import type { MediaItem } from '../services/library/types';
 
 type Platform = NonNullable<MediaItem['platformTargets']>[number];
@@ -16,6 +17,7 @@ export function PreparationPanel() {
   const [selectedId, setSelectedId] = useState('');
   const [draft, setDraft] = useState<MediaItem | null>(null);
   const [saved, setSaved] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   const refresh = async () => {
     const videos = (await listMedia()).filter((item) => item.kind === 'video');
@@ -27,6 +29,18 @@ export function PreparationPanel() {
   };
 
   useEffect(() => { void refresh(); }, []);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl: string | null = null;
+    if (!draft) { setPreviewUrl(null); return; }
+    readLibraryFile(draft.path).then((file) => {
+      if (!active) return;
+      objectUrl = URL.createObjectURL(file);
+      setPreviewUrl(objectUrl);
+    }).catch(() => { if (active) setPreviewUrl(null); });
+    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [draft?.id, draft?.path]);
 
   useEffect(() => {\n    const reload = () => { void refresh(); };\n    window.addEventListener('xflux:library-updated', reload);\n    return () => window.removeEventListener('xflux:library-updated', reload);\n  }, [selectedId]);
 
@@ -68,6 +82,9 @@ export function PreparationPanel() {
         </select>
       </label>
       {draft && <>
+        <div className="preview">
+          {previewUrl ? <video src={previewUrl} controls preload="metadata" /> : <p className="muted">Prévia indisponível para este arquivo.</p>}
+        </div>
         <label className="stack">
           <strong>Nome do produto</strong>
           <input value={draft.productName ?? ''} onChange={(event) => update('productName', event.target.value)} placeholder="Ex.: Fogão 5 bocas" />
