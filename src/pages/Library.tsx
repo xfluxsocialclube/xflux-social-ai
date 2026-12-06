@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Notice } from '../components/Notice';
+import { PreparationPanel } from '../components/PreparationPanel';
 import { EmptyState } from '../components/EmptyState';
 import { Modal } from '../components/Modal';
 import { useI18n } from '../i18n/I18nContext';
@@ -143,6 +144,7 @@ export function Library() {
           <button className="btn ghost" type="submit" disabled={!newCat.trim()}>{t('lib.addCat')}</button>
         </form>
       </div>
+      <PreparationPanel />
       {report && (
         <Notice tone={report.rejected.length ? 'warn' : 'info'}>
           <strong>{t('lib.report')}:</strong> {report.imported} {t('lib.rImported')} · {report.duplicates} {t('lib.rDup')}
