@@ -34,6 +34,29 @@ async function writeBrowser(root: Dir, relativePath: string, data: Blob): Promis
   await writable.close();
 }
 
+export async function exportFileExists(relativePath: string): Promise<boolean> {
+  const base = await kvGet<string | Dir>(KEY);
+  if (!base) throw new Error('Escolha primeiro a pasta da Biblioteca.');
+  if (isTauri()) {
+    if (typeof base !== 'string') throw new Error('Pasta local inválida. Selecione novamente a pasta da Biblioteca.');
+    return exists(await join(base, 'XFLUX', ...relativePath.split('/').filter(Boolean)));
+  }
+  if (typeof base === 'string') throw new Error('Pasta local inválida. Selecione novamente a pasta da Biblioteca.');
+  const parts = relativePath.split('/').filter(Boolean);
+  const fileName = parts.pop();
+  if (!fileName) throw new Error('Nome de arquivo inválido.');
+  let dir = base;
+  try {
+    dir = await dir.getDirectoryHandle('XFLUX');
+    for (const part of parts) dir = await dir.getDirectoryHandle(part);
+    await dir.getFileHandle(fileName);
+    return true;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'NotFoundError') return false;
+    throw error;
+  }
+}
+
 export async function writeExportFile(relativePath: string, data: Blob): Promise<void> {
   const base = await kvGet<string | Dir>(KEY);
   if (!base) throw new Error('Escolha primeiro a pasta da Biblioteca.');
