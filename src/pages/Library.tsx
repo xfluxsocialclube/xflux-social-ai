@@ -101,7 +101,7 @@ export function Library() {
     if (input.current) input.current.value = '';
     if (!files.length) return;
     setBusy(true); setReport(null);
-    try { setReport(await importFiles(files)); } finally { setBusy(false); await refresh(); }
+    try { setReport(await importFiles(files)); } finally { setBusy(false); await refresh(); window.dispatchEvent(new Event('xflux:library-updated')); }
   };
   const pick = async () => { try { await chooseFolder(); setStatus(await getFolderStatus()); } catch { /* usuário cancelou */ } };
   const reconnect = async () => { await requestAccess(); setStatus(await getFolderStatus()); };
