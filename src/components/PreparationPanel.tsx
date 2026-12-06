@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { dbPut } from '../services/db';
-import { listMedia } from '../services/library/library';
+import { listCategories, listMedia } from '../services/library/library';
 import { readLibraryFile } from '../services/library/fsStore';
 import { exportApprovedVideos } from '../services/library/exportPrepared';
-import type { MediaItem } from '../services/library/types';
+import type { Category, MediaItem } from '../services/library/types';
 
 type Platform = NonNullable<MediaItem['platformTargets']>[number];
 const platforms: { id: Platform; label: string }[] = [
@@ -15,6 +15,7 @@ const platforms: { id: Platform; label: string }[] = [
 
 export function PreparationPanel() {
   const [items, setItems] = useState<MediaItem[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [draft, setDraft] = useState<MediaItem | null>(null);
   const [saved, setSaved] = useState(false);
@@ -23,7 +24,9 @@ export function PreparationPanel() {
   const [exportMessage, setExportMessage] = useState('');
 
   const refresh = async () => {
-    const videos = (await listMedia()).filter((item) => item.kind === 'video');
+    const [allMedia, allCategories] = await Promise.all([listMedia(), listCategories()]);
+    const videos = allMedia.filter((item) => item.kind === 'video');
+    setCategories(allCategories);
     videos.sort((a, b) => b.importedAt.localeCompare(a.importedAt));
     setItems(videos);
     if (!selectedId && videos.length) setSelectedId(videos[0].id);
@@ -111,6 +114,13 @@ export function PreparationPanel() {
         <div className="preview">
           {previewUrl ? <video src={previewUrl} controls preload="metadata" /> : <p className="muted">Prévia indisponível para este arquivo.</p>}
         </div>
+        <label className="stack">
+          <strong>Categoria do produto</strong>
+          <select value={draft.categoryId ?? ''} onChange={(event) => update('categoryId', event.target.value || null)}>
+            <option value="">Sem categoria</option>
+            {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+          </select>
+        </label>
         <label className="stack">
           <strong>Nome do produto</strong>
           <input value={draft.productName ?? ''} onChange={(event) => update('productName', event.target.value)} placeholder="Ex.: Fogão 5 bocas" />
