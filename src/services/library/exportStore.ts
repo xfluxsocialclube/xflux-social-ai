@@ -11,7 +11,7 @@ import { kvGet, kvSet } from '../db';
 
 const KEY = 'exportDir';
 type Dir = FileSystemDirectoryHandle & {
-  queryPermission(options?: { mode?: 'read' | 'readwrite' }): Promise<PermissionState>;
+  queryPermission?: (options?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>;
 };
 interface Picker { showDirectoryPicker?: (options: { mode: 'readwrite' }) => Promise<Dir>; }
 interface FileHandleLike {
@@ -41,6 +41,7 @@ export async function hasExportFolder(): Promise<boolean> {
   if (isTauri()) return typeof base === 'string' && await exists(base);
   if (typeof base === 'string') return false;
   try {
+    if (!base.queryPermission) return false;
     const permission = await base.queryPermission({ mode: 'readwrite' });
     return permission === 'granted';
   } catch { return false; }
