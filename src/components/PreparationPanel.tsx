@@ -67,7 +67,9 @@ export function PreparationPanel() {
     setExporting(true);
     setExportMessage('');
     try {
-      const result = await exportApprovedVideos(items);
+      const latestItems = draft ? items.map((item) => item.id === draft.id ? draft : item) : items;
+      if (draft) await dbPut('media', draft);
+      const result = await exportApprovedVideos(latestItems);
       const details = result.errors.length ? ` Erros: ${result.errors.join(' | ')}` : '';
       setExportMessage(`${result.exported} cópias exportadas; ${result.skipped} vídeos ignorados.${details}`);
     } catch (error) {
@@ -95,7 +97,7 @@ export function PreparationPanel() {
         <p className="muted">Organize as informações e revise cada vídeo. O XFLUX só copia os vídeos aprovados para a pasta local; não publica nem envia à nuvem.</p>
       </div>
       <div className="toolbar-inline">
-        <button className="btn" disabled={exporting || !items.some((item) => item.reviewStatus === 'approved' && item.productName?.trim() && item.platformTargets?.length)} onClick={() => void exportApproved()}>{exporting ? 'Organizando...' : 'Exportar vídeos aprovados'}</button>
+        <button className="btn" disabled={exporting || !(draft?.reviewStatus === 'approved' && draft.productName?.trim() && draft.platformTargets?.length) && !items.some((item) => item.reviewStatus === 'approved' && item.productName?.trim() && item.platformTargets?.length)} onClick={() => void exportApproved()}>{exporting ? 'Organizando...' : 'Exportar vídeos aprovados'}</button>
         <span className="muted">A exportação cria cópias em XFLUX/SHOPEE/PLATAFORMA/CATEGORIA/PRODUTO.</span>
       </div>
       {exportMessage && <p className="muted" role="status">{exportMessage}</p>}
