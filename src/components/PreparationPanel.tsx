@@ -28,7 +28,7 @@ export function PreparationPanel() {
 
   useEffect(() => { void refresh(); }, []);
 
-  const update = <K extends keyof MediaItem>(key: K, value: MediaItem[K]) => {
+  const update = <K extends keyof MediaItem,>(key: K, value: MediaItem[K]) => {
     setDraft((current) => current ? { ...current, [key]: value } : current);
     setSaved(false);
   };
