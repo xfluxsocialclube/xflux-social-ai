@@ -1,4 +1,6 @@
 export type MediaKind = 'image' | 'video';
+export type TargetPlatform = 'instagram' | 'youtube' | 'tiktok' | 'shopee';
+export interface PlatformCopy { caption?: string; hashtags?: string; affiliateLink?: string; }
 export interface MediaItem {
   id: string;
   name: string;
@@ -17,7 +19,9 @@ export interface MediaItem {
   ai: null;                // reservado: resultado de análise por IA (futuro)
   /** Metadados do fluxo de preparação; opcionais para compatibilidade com bibliotecas antigas. */
   productName?: string;
-  platformTargets?: ('instagram' | 'youtube' | 'tiktok' | 'shopee')[];
+  platformTargets?: TargetPlatform[];
+  /** Texto independente para cada destino; os campos genéricos permanecem como compatibilidade. */
+  platformContent?: Partial<Record<TargetPlatform, PlatformCopy>>;
   caption?: string;
   hashtags?: string;
   affiliateLink?: string;
