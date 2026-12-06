@@ -18,6 +18,7 @@ export interface ExportReport { exported: number; skipped: number; errors: strin
 export async function exportApprovedVideos(items: MediaItem[]): Promise<ExportReport> {
   const report: ExportReport = { exported: 0, skipped: 0, errors: [] };
   const categories = await listCategories();
+  const orderedVideos = items.filter((entry) => entry.kind === 'video').sort((a, b) => a.importedAt.localeCompare(b.importedAt));
   for (const item of items) {
     if (item.kind !== 'video' || item.reviewStatus !== 'approved' || !item.productName?.trim() || !item.platformTargets?.length) {
       report.skipped++;
@@ -26,7 +27,9 @@ export async function exportApprovedVideos(items: MediaItem[]): Promise<ExportRe
     try {
       const original = await readLibraryFile(item.path);
       const category = categories.find((entry) => entry.id === item.categoryId)?.name ?? 'SEM_CATEGORIA';
-      const folder = exportFolderName(item.productName, item.id);
+      const productKey = item.productName.trim().toLocaleLowerCase();
+      const sequence = orderedVideos.filter((entry) => entry.productName?.trim().toLocaleLowerCase() === productKey).findIndex((entry) => entry.id === item.id) + 1;
+      const folder = exportFolderName(item.productName, item.id, Math.max(sequence, 1));
       for (const target of item.platformTargets) {
         const path = `SHOPEE/${platformFolders[target]}/${safeFolder(category)}/${folder}`;
         await writeExportFile(`${path}/video.${safeFolder(item.ext).toLowerCase()}`, original);
